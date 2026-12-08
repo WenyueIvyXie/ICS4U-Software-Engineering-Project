@@ -1,11 +1,11 @@
 import java.util.ArrayList;
 
 public class Warehouse {
-    private int id;
+    private final int id;
     private ArrayList<Box> boxes;
     private ArrayList<Truck> trucks;
-    private int length;
-    private int width;
+    private final int length;
+    private final int width;
 
     public Warehouse(int id, int length, int width){
         this.id = id;
@@ -61,4 +61,10 @@ public class Warehouse {
         }
         return null;
     }
+
+    public int getLength(){return this.length;}
+    public int getWidth(){return this.width;}
+    public int getId(){return this.id;}
+    public ArrayList<Box> getBoxes(){return this.boxes;}
+    public ArrayList<Truck> getTrucks(){return this.trucks;}
 }

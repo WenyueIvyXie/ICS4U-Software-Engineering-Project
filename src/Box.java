@@ -1,7 +1,7 @@
 public class Box {
-    private BoxType boxType;
-    private String boxId;
-    private int weight;
+    private final BoxType boxType;
+    private final String boxId;
+    private final int weight;
     private int xPos = 0;
     private int yPos = 0;
 
