@@ -16,9 +16,6 @@ public class DisplaySystem {
     private void drawBox(Graphics g, Box box) {
     }
 
-    private Color getBoxColor(Box box) {
-
-    }
 
     // Public display methods
     public void displayWarehouse(int warehouseId) {
