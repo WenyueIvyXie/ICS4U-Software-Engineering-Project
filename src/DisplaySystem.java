@@ -1,6 +1,6 @@
-import java.awt.Color;
 import java.awt.Graphics;
 import java.util.ArrayList;
+import javax.swing.JFrame;
 
 public class DisplaySystem {
     private ArrayList<Warehouse> warehouses;
@@ -8,8 +8,24 @@ public class DisplaySystem {
     private Truck selectedTruck;
     private String displayMode = "";
 
+    public DisplaySystem() {
+        this.warehouses = new ArrayList<>();
+    }
+
     public DisplaySystem(ArrayList<Warehouse> warehouses) {
         this.warehouses = warehouses;
+    }
+
+    public void start() {
+        JFrame frame = new JFrame("Warehouse View");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setSize(800, 600);
+        frame.setLocationRelativeTo(null);
+
+        ViewPanel viewPanel = new ViewPanel();
+        frame.add(viewPanel);
+        frame.setVisible(true);
+        viewPanel.requestFocusInWindow();
     }
 
     // Private drawing methods
@@ -25,7 +41,7 @@ public class DisplaySystem {
         int length = box.getLength();
         int width = box.getWidth();
         char type = box.getBoxType();
-        int x = box.getYPos();
+        int x = box.getXPos();
         int y = box.getYPos();
 
         g.setColor(DisplayConst.boxColors.get(type));
@@ -37,14 +53,14 @@ public class DisplaySystem {
         int length = warehouse.getLength();
         int width = warehouse.getWidth();
         g.setColor(DisplayConst.warehouseColor);
-        g.fillRect(x, y, length, width);
+        g.fillRect(x, y, width, length);
     }
 
     // Public display methods
     public void displayWarehouse(int warehouseId) {
         Warehouse warehouse = null;
         for (Warehouse wh : warehouses) {
-            if (warehouse.getId() == warehouseId) {
+            if (wh.getId() == warehouseId) {
                 warehouse = wh;
                 break;
             }

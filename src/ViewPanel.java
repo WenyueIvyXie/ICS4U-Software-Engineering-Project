@@ -22,8 +22,8 @@ public class ViewPanel extends JPanel implements KeyListener, ActionListener {
     private final Timer animationTimer;
 
     private static final double MOVE_SPEED = 2.0;
-    private static final double SMOOTHING = 0.18;
-    private static final int TIMER_DELAY_MS = 16;
+    private static final double SMOOTHING = 0.10;
+    private static final int TIMER_DELAY_MS = 15;
 
     public ViewPanel() {
         this.offsetX = 0;

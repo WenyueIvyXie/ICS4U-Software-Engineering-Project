@@ -11,6 +11,7 @@ public class BoxType {
         this.height = height;
     }
 
+    public char getClassId(){return this.classId;}
     public int getLength(){return this.length;}
     public int getWidth(){return this.width;}
     public int getHeight(){return this.height;}
