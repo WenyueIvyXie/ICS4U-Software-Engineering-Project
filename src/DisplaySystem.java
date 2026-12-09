@@ -2,7 +2,7 @@ import java.awt.Color;
 import java.awt.Graphics;
 import java.util.ArrayList;
 
-public class DisplaySystem{
+public class DisplaySystem {
     private ArrayList<Warehouse> warehouses;
     private Warehouse selectedWarehouse;
     private Truck selectedTruck;
@@ -33,25 +33,24 @@ public class DisplaySystem{
         g.drawString(String.valueOf(type), x, y);
     }
 
-    private void drawWarehouse(Graphics g, Warehouse warehouse, int x, int y){
+    private void drawWarehouse(Graphics g, Warehouse warehouse, int x, int y) {
         int length = warehouse.getLength();
         int width = warehouse.getWidth();
         g.setColor(DisplayConst.warehouseColor);
         g.fillRect(x, y, length, width);
     }
 
-
     // Public display methods
     public void displayWarehouse(int warehouseId) {
         Warehouse warehouse = null;
-        for (Warehouse wh : warehouses){
-            if (warehouse.getId() == warehouseId){
+        for (Warehouse wh : warehouses) {
+            if (warehouse.getId() == warehouseId) {
                 warehouse = wh;
                 break;
             }
         }
 
-        if (warehouse == null){
+        if (warehouse == null) {
             return;
         }
 
