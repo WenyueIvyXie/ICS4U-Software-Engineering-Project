@@ -1,8 +1,8 @@
 public class BoxType {
-    private char classId;
-    private int length;
-    private int width;
-    private int height;
+    private final char classId;
+    private final int length;
+    private final int width;
+    private final int height;
 
     public BoxType(char classId, int length, int width, int height){
         this.classId = classId;
