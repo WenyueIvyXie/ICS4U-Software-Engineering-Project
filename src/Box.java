@@ -17,6 +17,7 @@ public class Box {
     }
 
 
+    public char getBoxType(){return this.boxType.getType();}
     public String getBoxId(){return this.boxId;}
     public int getLength(){return this.boxType.getLength();}
     public int getWidth(){return this.boxType.getWidth();}
