@@ -1,11 +1,11 @@
 import java.util.ArrayList;
 
 public class Truck {
-    private String truckId;
-    private int length;
-    private int width;
-    private int height;
-    private int maxWeight;
+    private final String truckId;
+    private final int length;
+    private final int width;
+    private final int height;
+    private final int maxWeight;
     private ArrayList<Box> boxesOnTruck;
     private int totalWeight;
 
@@ -83,4 +83,10 @@ public class Truck {
     }
 
     public String getTruckId(){return this.truckId;}
+    public int getLength(){return this.length;}
+    public int getWidth(){return this.width;}
+    public int getHeight(){return this.height;}
+    public ArrayList<Box> getBoxesOnTruck(){return this.boxesOnTruck;}
+    public int getMaxWeight(){return this.maxWeight;}
+    public int getTotalWeight(){return this.totalWeight;}
 }

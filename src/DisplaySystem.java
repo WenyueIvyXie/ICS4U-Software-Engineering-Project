@@ -1,4 +1,3 @@
-import java.awt.Color;
 import java.awt.Graphics;
 import java.util.ArrayList;
 
@@ -15,7 +14,6 @@ public class DisplaySystem {
 
     private void drawBox(Graphics g, Box box) {
     }
-
 
     // Public display methods
     public void displayWarehouse(int warehouseId) {
