@@ -20,6 +20,7 @@ public class ViewPanel extends JPanel implements KeyListener, ActionListener {
     private double velocityY;
     private final Set<Integer> pressedKeys;
     private final Timer animationTimer;
+    private DisplaySystem display;
 
     private static final double MOVE_SPEED = 2.0;
     private static final double SMOOTHING = 0.10;
@@ -40,31 +41,8 @@ public class ViewPanel extends JPanel implements KeyListener, ActionListener {
         this.animationTimer.start();
     }
 
-    @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
 
-        Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        drawCross(g2);
-
-        g2.dispose();
-    }
-
-    private void drawCross(Graphics2D g2) {
-        int centerX = (getWidth() / 2) + (int) Math.round(offsetX);
-        int centerY = (getHeight() / 2) + (int) Math.round(offsetY);
-        int size = 30;
-
-        g2.setColor(Color.WHITE);
-        g2.setStroke(new BasicStroke(2f));
-
-        // Horizontal line
-        g2.drawLine(centerX - size, centerY, centerX + size, centerY);
-        // Vertical line
-        g2.drawLine(centerX, centerY - size, centerX, centerY + size);
-    }
 
     @Override
     public void actionPerformed(ActionEvent e) {
