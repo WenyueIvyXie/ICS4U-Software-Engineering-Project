@@ -20,13 +20,14 @@ public class ViewPanel extends JPanel implements KeyListener, ActionListener {
     private double velocityY;
     private final Set<Integer> pressedKeys;
     private final Timer animationTimer;
-    private DisplaySystem display;
+    private final DisplaySystem display;
 
     private static final double MOVE_SPEED = 2.0;
     private static final double SMOOTHING = 0.10;
     private static final int TIMER_DELAY_MS = 15;
 
-    public ViewPanel() {
+    public ViewPanel(DisplaySystem display) {
+        this.display = display;
         this.offsetX = 0;
         this.offsetY = 0;
         this.velocityX = 0;
@@ -39,6 +40,18 @@ public class ViewPanel extends JPanel implements KeyListener, ActionListener {
 
         this.animationTimer = new Timer(TIMER_DELAY_MS, this);
         this.animationTimer.start();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+
+        display.drawScene(g2, getWidth(), getHeight(), offsetX, offsetY);
+
+        g2.dispose();
     }
 
 
