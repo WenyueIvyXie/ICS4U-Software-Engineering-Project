@@ -24,6 +24,7 @@ public class DisplaySystem {
 
     public DisplaySystem()                              { this.warehouses = new ArrayList<>(); }
     public DisplaySystem(ArrayList<Warehouse> whs)      { this.warehouses = whs; }
+    public void setWarehouse(ArrayList<Warehouse> whs) {this.warehouses = whs;}
 
     public void start() {
         JFrame frame = new JFrame("Warehouse View");
