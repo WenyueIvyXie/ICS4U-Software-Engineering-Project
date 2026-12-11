@@ -101,7 +101,8 @@ public class DisplaySystem {
     private void drawTruckView(Graphics2D g2, Truck truck, int pw, int ph, double px, double py) {
         AffineTransform saved = g2.getTransform();
         applyFitTransform(g2, pw, ph, px, py, truck.getLength(), truck.getWidth());
-        drawTruck(g2, truck);                              // no hit → click = back
+        drawTruck(g2, truck);
+        registerHit(g2, truck.getLength(), truck.getWidth(), truck);
         g2.setTransform(saved);
     }
 
