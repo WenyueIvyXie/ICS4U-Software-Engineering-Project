@@ -194,16 +194,26 @@ public class DisplaySystem {
         g2.fill(r);
         g2.setColor(Color.BLACK);
         g2.draw(r);
-        float fs = (float) Math.max(1.0, Math.min(len, wid) * 0.4);
-        g2.drawString(String.valueOf(box.getBoxType()),
-                (float) x + fs * 0.2f, (float) y + fs);
+
+        String s = String.valueOf(box.getBoxType());
+        float fs = (float) Math.max(1.0, Math.min(len, wid) * 0.6);
+        java.awt.Font old = g2.getFont();
+        g2.setFont(old.deriveFont(java.awt.Font.BOLD, fs));
+        java.awt.FontMetrics fm = g2.getFontMetrics();
+        float tx = (float) (x + (len - fm.stringWidth(s)) / 2.0);
+        float ty = (float) (y + (wid + fm.getAscent() - fm.getDescent()) / 2.0);
+        g2.drawString(s, tx, ty);
+        g2.setFont(old);
     }
 
     private void registerHit(Graphics2D g2, double modelW, double modelH, Object target) {
         Shape screen = g2.getTransform().createTransformedShape(
                 new Rectangle2D.Double(0, 0, modelW, modelH));
-        hits.add(new Hit(screen.getBounds2D(), target));
+
+        Rectangle2D b = screen.getBounds2D();
+        hits.add(new Hit(b, target));
     }
+
 
     // --- Scale logic ---
     private void applyFitTransform(Graphics2D g2, int panelW, int panelH,
