@@ -1,0 +1,66 @@
+# ============================================================
+# Test data for the Display System
+# Format:
+#   BOXTYPE   <classId> <length> <width> <height>
+#   WAREHOUSE <id> <length> <width>
+#   TRUCK     <id> <warehouseId> <length> <width> <height> <maxWeight>
+#   BOX       <boxId> <type> <weight> <warehouseId>            (unloaded, in warehouse)
+#   LOAD      <boxId> <type> <weight> <truckId> <x> <y>        (already on a truck)
+# '#' starts a comment. Blank lines are ignored.
+# ============================================================
+
+# ---- Box types (classId matches DisplayConst colors A/B/C/D) ----
+BOXTYPE A 10  8  6
+BOXTYPE B 12 10  8
+BOXTYPE C 15 12 10
+BOXTYPE D  8  6  4
+
+# ---- Warehouses ----
+WAREHOUSE 1 300 250
+WAREHOUSE 2 250 200
+WAREHOUSE 3 400 300
+
+# ---- Trucks ----
+# WH1 has two trucks, one of which is preloaded (T1). T2 is empty.
+TRUCK T1 1 100 60 50 500
+TRUCK T2 1  80 50 40 400
+# WH2 has one truck (T3), preloaded.
+TRUCK T3 2 120 70 60 600
+# WH3 has one empty truck (T4).
+TRUCK T4 3 100 60 50 500
+
+# ---- Unloaded boxes still in the warehouse pool ----
+# WH1 pool
+BOX B001 A 20 1
+BOX B002 B 30 1
+BOX B003 C 45 1
+BOX B004 D 15 1
+
+# WH2 pool
+BOX B005 A 20 2
+BOX B006 A 20 2
+BOX B007 C 45 2
+BOX B008 D 15 2
+
+# WH3 pool
+BOX B009 B 30 3
+BOX B010 B 30 3
+BOX B011 C 45 3
+BOX B012 D 15 3
+
+# ---- Boxes already loaded on trucks ----
+# T1 (100 x 60): six type-A boxes in a single row, all within bounds.
+# Each A is 10 x 8. Row occupies x = 0..60, y = 0..8.
+LOAD L001 A 20 T1   0  0
+LOAD L002 A 20 T1  10  0
+LOAD L003 A 20 T1  20  0
+LOAD L004 A 20 T1  30  0
+LOAD L005 A 20 T1  40  0
+LOAD L006 A 20 T1  50  0
+
+# T3 (120 x 70): four type-C boxes in a single row.
+# Each C is 15 x 12. Row occupies x = 0..60, y = 0..12.
+LOAD L007 C 45 T3   0  0
+LOAD L008 C 45 T3  15  0
+LOAD L009 C 45 T3  30  0
+LOAD L010 C 45 T3  45  0
