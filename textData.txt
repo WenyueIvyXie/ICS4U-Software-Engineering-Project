@@ -1,15 +1,16 @@
 # ============================================================
-# Test data for the Display System
-# Format:
+# Test Data
 #   BOXTYPE   <classId> <length> <width> <height>
 #   WAREHOUSE <id> <length> <width>
 #   TRUCK     <id> <warehouseId> <length> <width> <height> <maxWeight>
-#   BOX       <boxId> <type> <weight> <warehouseId>            (unloaded, in warehouse)
-#   LOAD      <boxId> <type> <weight> <truckId> <x> <y>        (already on a truck)
-# '#' starts a comment. Blank lines are ignored.
+#   BOX       <boxId> <type> <weight> <warehouseId>
+#   LOAD      <boxId> <type> <weight> <truckId> <x> <y>
+#
+# Warehouse pool boxes: contiguous row (x = prev.x + prev.length, y = 0)
+# Truck LOAD boxes:      contiguous row (same rule); all within bounds.
 # ============================================================
 
-# ---- Box types (classId matches DisplayConst colors A/B/C/D) ----
+# ---- Box types ----
 BOXTYPE A 10  8  6
 BOXTYPE B 12 10  8
 BOXTYPE C 15 12 10
@@ -19,48 +20,115 @@ BOXTYPE D  8  6  4
 WAREHOUSE 1 300 250
 WAREHOUSE 2 250 200
 WAREHOUSE 3 400 300
+WAREHOUSE 4 350 280
 
 # ---- Trucks ----
-# WH1 has two trucks, one of which is preloaded (T1). T2 is empty.
+# WH1: three trucks (T1, T2 preloaded; T3 empty)
 TRUCK T1 1 100 60 50 500
 TRUCK T2 1  80 50 40 400
-# WH2 has one truck (T3), preloaded.
-TRUCK T3 2 120 70 60 600
-# WH3 has one empty truck (T4).
-TRUCK T4 3 100 60 50 500
+TRUCK T3 1 120 70 60 600
+# WH2: two trucks (T4 preloaded; T5 empty)
+TRUCK T4 2 100 60 50 500
+TRUCK T5 2  90 55 45 450
+# WH3: four trucks (T6, T7 preloaded; T8, T9 empty)
+TRUCK T6 3 120 70 60 600
+TRUCK T7 3 100 60 50 500
+TRUCK T8 3  80 50 40 400
+TRUCK T9 3 110 65 55 550
+# WH4: one truck (T10 preloaded)
+TRUCK T10 4 110 65 55 550
 
-# ---- Unloaded boxes still in the warehouse pool ----
-# WH1 pool
+# ---- Warehouse pools (contiguous, no gap) ----
+# WH1 (300x250):
+#   A@0 (w 10), B@10 (w 12), C@22 (w 15), D@37 (w 8),
+#   A@45 (w 10), B@55 (w 12), C@67 (w 15)  -> ends at 82
 BOX B001 A 20 1
 BOX B002 B 30 1
 BOX B003 C 45 1
 BOX B004 D 15 1
+BOX B005 A 20 1
+BOX B006 B 30 1
+BOX B007 C 45 1
 
-# WH2 pool
-BOX B005 A 20 2
-BOX B006 A 20 2
-BOX B007 C 45 2
-BOX B008 D 15 2
+# WH2 (250x200):
+#   B@0 (12), C@12 (15), D@27 (8), A@35 (10),
+#   B@45 (12), C@57 (15), D@72 (8)  -> ends at 80
+BOX B008 B 30 2
+BOX B009 C 45 2
+BOX B010 D 15 2
+BOX B011 A 20 2
+BOX B012 B 30 2
+BOX B013 C 45 2
+BOX B014 D 15 2
 
-# WH3 pool
-BOX B009 B 30 3
-BOX B010 B 30 3
-BOX B011 C 45 3
-BOX B012 D 15 3
+# WH3 (400x300):
+#   A@0 (10), A@10 (10), A@20 (10), B@30 (12), B@42 (12),
+#   C@54 (15), C@69 (15), D@84 (8), D@92 (8)  -> ends at 100
+BOX B015 A 20 3
+BOX B016 A 20 3
+BOX B017 A 20 3
+BOX B018 B 30 3
+BOX B019 B 30 3
+BOX B020 C 45 3
+BOX B021 C 45 3
+BOX B022 D 15 3
+BOX B023 D 15 3
 
-# ---- Boxes already loaded on trucks ----
-# T1 (100 x 60): six type-A boxes in a single row, all within bounds.
-# Each A is 10 x 8. Row occupies x = 0..60, y = 0..8.
+# WH4 (350x280):
+#   B@0 (12), C@12 (15), D@27 (8), B@35 (12),
+#   C@47 (15), D@62 (8)  -> ends at 70
+BOX B024 B 30 4
+BOX B025 C 45 4
+BOX B026 D 15 4
+BOX B027 B 30 4
+BOX B028 C 45 4
+BOX B029 D 15 4
+
+# ---- Preloaded trucks (contiguous, within bounds) ----
+
+# T1 (100x60, max 500): A A A B C D, ends at x=65, total weight 145
 LOAD L001 A 20 T1   0  0
 LOAD L002 A 20 T1  10  0
 LOAD L003 A 20 T1  20  0
-LOAD L004 A 20 T1  30  0
-LOAD L005 A 20 T1  40  0
-LOAD L006 A 20 T1  50  0
+LOAD L004 B 25 T1  30  0
+LOAD L005 C 45 T1  42  0
+LOAD L006 D 15 T1  57  0
 
-# T3 (120 x 70): four type-C boxes in a single row.
-# Each C is 15 x 12. Row occupies x = 0..60, y = 0..12.
+# T3 (120x70, max 600): C C C C A A B, ends at x=92, total weight 245
 LOAD L007 C 45 T3   0  0
 LOAD L008 C 45 T3  15  0
 LOAD L009 C 45 T3  30  0
 LOAD L010 C 45 T3  45  0
+LOAD L011 A 20 T3  60  0
+LOAD L012 A 20 T3  70  0
+LOAD L013 B 25 T3  80  0
+
+# T4 (100x60, max 500): A B C D A, ends at x=55, total weight 125
+LOAD L014 A 20 T4   0  0
+LOAD L015 B 25 T4  10  0
+LOAD L016 C 45 T4  22  0
+LOAD L017 D 15 T4  37  0
+LOAD L018 A 20 T4  45  0
+
+# T6 (120x70, max 600): D D D A A B C C, ends at x=86, total weight 200
+LOAD L019 D 15 T6   0  0
+LOAD L020 D 15 T6   8  0
+LOAD L021 D 15 T6  16  0
+LOAD L022 A 20 T6  24  0
+LOAD L023 A 20 T6  34  0
+LOAD L024 B 25 T6  44  0
+LOAD L025 C 45 T6  56  0
+LOAD L026 C 45 T6  71  0
+
+# T7 (100x60, max 500): A B C, ends at x=37, total weight 90
+LOAD L027 A 20 T7   0  0
+LOAD L028 B 25 T7  10  0
+LOAD L029 C 45 T7  22  0
+
+# T10 (110x65, max 550): B B C D A C, ends at x=72, total weight 175
+LOAD L030 B 25 T10   0  0
+LOAD L031 B 25 T10  12  0
+LOAD L032 C 45 T10  24  0
+LOAD L033 D 15 T10  39  0
+LOAD L034 A 20 T10  47  0
+LOAD L035 C 45 T10  57  0
