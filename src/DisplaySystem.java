@@ -71,6 +71,7 @@ public class DisplaySystem {
     public int  getSelectedWarehouseId() {
         return selectedWarehouse == null ? -1 : selectedWarehouse.getId();
     }
+    public ArrayList<Warehouse> getWarehouses(){return this.warehouses;}
 
     public void displaySummary() {
         mode = Mode.SUMMARY;

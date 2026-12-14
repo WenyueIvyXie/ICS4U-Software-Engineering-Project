@@ -8,18 +8,42 @@ import javax.swing.*;
 public class ViewPanel extends JPanel{
     private final DisplaySystem display;
     private final CanvasPanel canvas;
+    private final JPanel controlPanel;
 
     /**
      * Warehouse to return to when leaving truck mode; -1 = summary.
      */
     private int backToWarehouseId = -1;
 
+    private JComboBox<Integer> addWarehouseCombo;
+    private JTextField         addBoxIdField;
+    private JComboBox<Character> addTypeCombo;
+    private JTextField         addWeightField;
+
+    private JTextField          moveBoxIdField;
+    private JComboBox<String>   moveDestTypeCombo;
+    private JTextField          moveDestIdField;
+
     public ViewPanel(DisplaySystem display) {
         this.display = display;
         this.canvas = new CanvasPanel();
+        this.controlPanel = buildControlPanel();
 
         setLayout(new BorderLayout());
-        add(canvas, BorderLayout.CENTER);
+        // Layered container: canvas fills it, controlPanel floats on top.
+        JLayeredPane layered = new JLayeredPane() {
+            @Override
+            public void doLayout() {
+                int w = getWidth(), h = getHeight();
+                canvas.setBounds(0, 0, w, h);
+                Dimension ps = controlPanel.getPreferredSize();
+                controlPanel.setBounds(10, 10, ps.width, ps.height);
+            }
+        };
+        layered.add(canvas, JLayeredPane.DEFAULT_LAYER);
+        layered.add(controlPanel, JLayeredPane.PALETTE_LAYER);
+
+        add(layered, BorderLayout.CENTER);
 
         canvas.addMouseListener(new MouseAdapter() {
             @Override
@@ -27,12 +51,137 @@ public class ViewPanel extends JPanel{
                 handleClick(e.getX(), e.getY());
             }
         });
+
+
     }
 
     @Override
             public boolean requestFocusInWindow(){
         return canvas.requestFocusInWindow();
     }
+
+    private JPanel buildControlPanel() {
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+
+        // --- Add box ---
+        JPanel addPanel = new JPanel(new GridLayout(0, 1, 4, 4));
+        addPanel.setBorder(BorderFactory.createTitledBorder("Add Box"));
+
+        addWarehouseCombo = new JComboBox<>();
+        refreshWarehouseCombo();
+        addBoxIdField  = new JTextField();
+        addTypeCombo   = new JComboBox<>(new Character[]{'A', 'B', 'C', 'D'}); //get from receiving system
+        addWeightField = new JTextField();
+        JButton addSubmit = new JButton("Add");
+
+        addPanel.add(new JLabel("Warehouse:"));
+        addPanel.add(addWarehouseCombo);
+        addPanel.add(new JLabel("Box ID:"));
+        addPanel.add(addBoxIdField);
+        addPanel.add(new JLabel("Type:"));
+        addPanel.add(addTypeCombo);
+        addPanel.add(new JLabel("Weight:"));
+        addPanel.add(addWeightField);
+        addPanel.add(addSubmit);
+
+        addSubmit.addActionListener(e -> submitAddBox());
+
+        // --- Move box ---
+        JPanel movePanel = new JPanel(new GridLayout(0, 1, 4, 4));
+        movePanel.setBorder(BorderFactory.createTitledBorder("Move Box"));
+
+        moveBoxIdField      = new JTextField();
+        moveDestTypeCombo   = new JComboBox<>(new String[]{"Warehouse", "Truck"});
+        moveDestIdField     = new JTextField();
+        JButton moveSubmit  = new JButton("Move");
+
+        movePanel.add(new JLabel("Box ID:"));
+        movePanel.add(moveBoxIdField);
+        movePanel.add(new JLabel("Destination:"));
+        movePanel.add(moveDestTypeCombo);
+        movePanel.add(new JLabel("Destination ID:"));
+        movePanel.add(moveDestIdField);
+        movePanel.add(moveSubmit);
+        moveSubmit.addActionListener(e -> submitMoveBox());
+
+        panel.add(addPanel);
+        panel.add(movePanel);
+
+        // BoxLayout now reports the real content height; only pin the width.
+        Dimension pref = panel.getPreferredSize();
+        panel.setPreferredSize(new Dimension(220, pref.height));
+
+        return panel;
+    }
+
+    /** Repopulates the warehouse dropdown from the current model. */
+    public void refreshWarehouseCombo() {
+        if (addWarehouseCombo == null) return;
+        addWarehouseCombo.removeAllItems();
+        for (Warehouse wh : display.getWarehouses()) {
+            addWarehouseCombo.addItem(wh.getId());
+        }
+    }
+
+    private void submitAddBox() {
+//        BoxCommandHandler handler = display.getCommandHandler();
+//        if (handler == null) return;
+
+        Integer whId  = (Integer)   addWarehouseCombo.getSelectedItem();
+        String  boxId =             addBoxIdField.getText().trim();
+        Character type = (Character) addTypeCombo.getSelectedItem();
+        String  wtStr =             addWeightField.getText().trim();
+
+        if (whId == null || boxId.isEmpty() || type == null || wtStr.isEmpty()) {
+            return;
+        }
+        int weight;
+        try {
+            weight = Integer.parseInt(wtStr);
+        } catch (NumberFormatException ex) {
+            return;
+        }
+
+        try {
+//            handler.addBoxToWarehouse(whId, boxId, type, weight);
+            clearAddForm();
+        } catch (Exception ex) {
+        }
+    }
+
+    private void submitMoveBox() {
+////        BoxCommandHandler handler = display.getCommandHandler();
+//        if (handler == null) return;
+
+        String boxId     = moveBoxIdField.getText().trim();
+        String destType  = (String) moveDestTypeCombo.getSelectedItem();
+        String destIdStr = moveDestIdField.getText().trim();
+
+        if (boxId.isEmpty() || destType == null || destIdStr.isEmpty()) {
+            return;
+        }
+
+        try {
+            if ("Warehouse".equals(destType)) {
+                int whId;
+                try {
+                    whId = Integer.parseInt(destIdStr);
+                } catch (NumberFormatException ex) {
+                    return;
+                }
+//                handler.moveBoxToWarehouse(boxId, whId);
+            } else {
+//                handler.moveBoxToTruck(boxId, destIdStr);
+            }
+            clearMoveForm();
+        } catch (Exception ex) {
+        }
+    }
+
+    private void clearAddForm()  { addBoxIdField.setText("");  addWeightField.setText(""); }
+    private void clearMoveForm() { moveBoxIdField.setText(""); moveDestIdField.setText(""); }
 
     // ============================================================
     // Click navigation
