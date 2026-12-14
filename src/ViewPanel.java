@@ -2,9 +2,23 @@ import java.awt.*;
 import java.awt.event.*;
 import java.util.HashSet;
 import java.util.Set;
-
 import javax.swing.*;
 
+/**
+ * Swing view for the visualization
+ *
+ * <p>a {@link CanvasPanel} that fills the whole panel and an overlaid
+ * control panel (in a {@link JLayeredPane}) with two forms:</p>
+ * <ul>
+ *     <li><b>Add Box</b> — warehouse (dropdown), box id, type (dropdown), weight;</li>
+ *     <li><b>Move Box</b> — box id, destination kind (Warehouse / Truck), destination id.</li>
+ *</ul>
+ *
+ * <p>The panel does not mutate the model itself. Form submissions and clicks are
+ * translated into commands / selection changes and forwarded to
+ * {@link DisplaySystem} (and, for add/move, to receiving system and placement
+ * obtained from it</p>
+ */
 public class ViewPanel extends JPanel{
     private final DisplaySystem display;
     private final CanvasPanel canvas;
@@ -15,15 +29,22 @@ public class ViewPanel extends JPanel{
      */
     private int backToWarehouseId = -1;
 
+    // --- Add-box form widgets ---
     private JComboBox<Integer> addWarehouseCombo;
     private JTextField         addBoxIdField;
     private JComboBox<Character> addTypeCombo;
     private JTextField         addWeightField;
-
+    // --- Move-box form widgets ---
     private JTextField          moveBoxIdField;
     private JComboBox<String>   moveDestTypeCombo;
     private JTextField          moveDestIdField;
 
+    /**
+     * Creates a view for the given display system.
+     *
+     * @param display the display system this panel renders and sends input to;
+     *                must not be {@code null}
+     */
     public ViewPanel(DisplaySystem display) {
         this.display = display;
         this.canvas = new CanvasPanel();
@@ -186,6 +207,15 @@ public class ViewPanel extends JPanel{
     // ============================================================
     // Click navigation
     // ============================================================
+    /**
+    * Routes a canvas click to the display system: clicking a warehouse focuses
+    * it; clicking a truck focuses it (or returns to summary if already in
+    * truck mode); clicking empty space leaves truck mode (back to its
+    * originating warehouse if any) or returns to summary.
+    *
+    * @param x horizontal click coordinate in canvas pixels
+    * @param y vertical click coordinate in canvas pixels
+    **/
     void handleClick(int x, int y) {
         DisplaySystem.HitTarget hit = display.hitTest(x, y);
 
@@ -217,6 +247,10 @@ public class ViewPanel extends JPanel{
     // ============================================================
     // Inner canvas: paint, and click-forward
     // ============================================================
+
+     /** Canvas that renders the scene via {@link DisplaySystem#drawScene} and
+        * implements smooth arrow-key panning.
+      **/
     private final class CanvasPanel extends JPanel implements KeyListener, ActionListener {
         private static final double MOVE_SPEED = 2.0;
         private static final double SMOOTHING = 0.10;
