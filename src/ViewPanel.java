@@ -16,10 +16,17 @@ public class ViewPanel extends JPanel{
 
     public ViewPanel(DisplaySystem display) {
         this.display = display;
-        canvas = new CanvasPanel();
+        this.canvas = new CanvasPanel();
 
         setLayout(new BorderLayout());
         add(canvas, BorderLayout.CENTER);
+
+        canvas.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                handleClick(e.getX(), e.getY());
+            }
+        });
     }
 
     @Override
@@ -43,9 +50,15 @@ public class ViewPanel extends JPanel{
         }
 
         if (hit.isTruck()) {
-            backToWarehouseId = (display.getMode() == DisplaySystem.Mode.WAREHOUSE)
-                    ? display.getSelectedWarehouseId() : -1;
-            display.displayTruck(hit.truck().getTruckId());
+            if (display.getMode() == DisplaySystem.Mode.TRUCK){
+                backToWarehouseId = -1;
+                display.displaySummary();
+            }
+            else {
+                backToWarehouseId = (display.getMode() == DisplaySystem.Mode.WAREHOUSE)
+                        ? display.getSelectedWarehouseId() : -1;
+                display.displayTruck(hit.truck().getTruckId());
+            }
         } else {
             backToWarehouseId = -1;
             display.displayWarehouse(hit.warehouse().getId());
@@ -76,12 +89,6 @@ public class ViewPanel extends JPanel{
             setBackground(DisplayConst.backgroundColor);
             setFocusable(true);
             addKeyListener(this);
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    ViewPanel.this.handleClick(e.getX(), e.getY());
-                }
-            });
 
             this.animationTimer = new Timer(TIMER_DELAY_MS, this);
             this.animationTimer.start();
@@ -106,16 +113,16 @@ public class ViewPanel extends JPanel{
             double targetVelocityY = 0;
 
             if (pressedKeys.contains(KeyEvent.VK_LEFT)) {
-                targetVelocityX -= MOVE_SPEED;
-            }
-            if (pressedKeys.contains(KeyEvent.VK_RIGHT)) {
                 targetVelocityX += MOVE_SPEED;
             }
+            if (pressedKeys.contains(KeyEvent.VK_RIGHT)) {
+                targetVelocityX -= MOVE_SPEED;
+            }
             if (pressedKeys.contains(KeyEvent.VK_UP)) {
-                targetVelocityY -= MOVE_SPEED;
+                targetVelocityY += MOVE_SPEED;
             }
             if (pressedKeys.contains(KeyEvent.VK_DOWN)) {
-                targetVelocityY += MOVE_SPEED;
+                targetVelocityY -= MOVE_SPEED;
             }
 
             velocityX += (targetVelocityX - velocityX) * SMOOTHING;
