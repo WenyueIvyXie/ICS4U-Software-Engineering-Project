@@ -54,7 +54,6 @@ public class DisplaySystem {
     private final ArrayList<Hit> hits = new ArrayList<>();
     private double zoom = 1.0;
 
-<<<<<<< HEAD
     public DisplaySystem() { this(new ArrayList<>()); }
     public DisplaySystem(ArrayList<Warehouse> whs) { this.warehouses = whs; }
 
@@ -66,14 +65,6 @@ public class DisplaySystem {
         hits.clear();
         refresh();
     }
-=======
-    /** Transform paintComponent stared with scaled on HiDPI. */
-    private AffineTransform tInit = new AffineTransform();
-
-    public DisplaySystem()                              { this.warehouses = new ArrayList<>(); }
-    public DisplaySystem(ArrayList<Warehouse> whs)      { this.warehouses = whs; }
-    public void setWarehouse(ArrayList<Warehouse> whs) {this.warehouses = whs;}
->>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
 
     /** Creates and shows the Swing window, then begins rendering. */
     public void start() {
