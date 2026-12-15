@@ -7,6 +7,7 @@ public class DisplayConst {
     public static final Color truckColor = Color.lightGray;
     public static final Color backgroundColor = Color.BLACK;
     public static final Color warehouseColor = Color.gray;
+    public static final Color warehouseOutlineColor = Color.black;
 
     static {
         boxColors.put('A', new Color(255, 150, 150)); // Red

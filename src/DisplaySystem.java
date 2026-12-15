@@ -3,11 +3,36 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import javax.swing.*;
 
+/**
+ * Top-level display system for visualization
+ * 
+ * <p> A {@code DisplaySystem} owns the model ({@code Warhouse} list, current selection) 
+ * and the rendering pipeline. It supports three display modes</p>
+ * <ul>
+ *     <li>{@link Mode#SUMMARY}     - every warehouse side-by-side, each with its own trucks;</\li> 
+ *     <li>{@link Mode#WAREHOUSE}   - a single warehouse with its trucks</li>
+ *     <li>{@linkk Mode#Truck}      - a single truck with its loaded boxes</li>
+ * </ul>
+ * 
+ * <p>Each call to {@link #drawScene} both draws the scene and records hit targets;
+ *  * these are consumed by {@link #hitTest} to translate a click into a
+ *  * {@link HitTarget}. Hit targets are stored in logical (component) coordinates so
+ *  * they stay aligned with the visuals even on HiDPI displays.</p>
+ */
 public class DisplaySystem {
     public enum Mode { SUMMARY, WAREHOUSE, TRUCK }
+
+    /**
+     * Result of hit-testing a click.
+     *
+     * @param warehouse the warehouse under the click, or {@code null} if a truck was hit
+     * @param truck     the truck under the click, or {@code null} if a warehouse wa hit
+     */
     public record HitTarget(Warehouse warehouse, Truck truck) {
         public boolean isTruck() { return truck != null; }
     }
+
+    /** Internal hit entry: a logical-space rectangle paired with its model target. */
     private record Hit(Rectangle2D bounds, Object target) {}
     private record Viewport(double scale, double offsetX, double offsetY) {
         Rectangle2D rectangle(double x, double y, double width, double height) {
@@ -29,6 +54,7 @@ public class DisplaySystem {
     private final ArrayList<Hit> hits = new ArrayList<>();
     private double zoom = 1.0;
 
+<<<<<<< HEAD
     public DisplaySystem() { this(new ArrayList<>()); }
     public DisplaySystem(ArrayList<Warehouse> whs) { this.warehouses = whs; }
 
@@ -40,7 +66,16 @@ public class DisplaySystem {
         hits.clear();
         refresh();
     }
+=======
+    /** Transform paintComponent stared with scaled on HiDPI. */
+    private AffineTransform tInit = new AffineTransform();
 
+    public DisplaySystem()                              { this.warehouses = new ArrayList<>(); }
+    public DisplaySystem(ArrayList<Warehouse> whs)      { this.warehouses = whs; }
+    public void setWarehouse(ArrayList<Warehouse> whs) {this.warehouses = whs;}
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
+
+    /** Creates and shows the Swing window, then begins rendering. */
     public void start() {
         JFrame frame = new JFrame("Warehouse View");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -59,6 +94,7 @@ public class DisplaySystem {
     public void setZoom(double zoom) {
         if (Double.isFinite(zoom) && zoom > 0) this.zoom = zoom;
     }
+    public ArrayList<Warehouse> getWarehouses(){return this.warehouses;}
 
     public void displaySummary() {
         mode = Mode.SUMMARY;
@@ -91,7 +127,16 @@ public class DisplaySystem {
     private void refresh() { if (viewPanel != null) viewPanel.repaint(); }
 
     // --- Hit testing (topmost drawn wins) ---
+
+    /**
+     * Tests a click position against the hit targets from the most recent {@Link #drawScene} pass.
+     *
+     * @param x horizontal click coordinate in logical panel pixels
+     * @param y vertical click coordinate in logical panel pixels
+     * @return the matching {@link HitTarget}, or {@code null} if the click hit empty space
+     */
     public HitTarget hitTest(int x, int y) {
+        // Walk backwards so the topmost drawn primitive wins.
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.bounds().contains(x, y)) {
@@ -103,9 +148,20 @@ public class DisplaySystem {
     }
 
     // --- Rendering entry ---
+
+    /**
+     * Renders one frame of the scene for the current mode.
+     *
+     * @param g2
+     * @param pw panel width in logical pixels
+     * @param ph panel height in logical pixels
+     * @param panX horizontal pan offset applied to the fitted scene
+     * @param panY vertical pan offset applied to the fitted scene
+     */
     public void drawScene(Graphics2D g2, int pw, int ph, double panX, double panY) {
         hits.clear();
         if (pw <= 0 || ph <= 0) return;
+<<<<<<< HEAD
         if (mode == Mode.SUMMARY) {
             drawSummary(g2, pw, ph, panX, panY, zoom);
         } else if (mode == Mode.WAREHOUSE && selectedWarehouse != null) {
@@ -124,13 +180,60 @@ public class DisplaySystem {
         TruckLayout layout = truckLayout(wh);
         Viewport viewport = createViewport(pw, ph, px, py, layout.width(), layout.height(), zoom);
         drawWarehouseLayout(g2, wh, layout, viewport, 0, 0);
+=======
+        // Capture the outer transform (HiDPI scale) so registerHit can stripe it later.
+        tInit = g2.getTransform();
+
+        switch (mode) {
+            case SUMMARY   -> drawSummary(g2, pw, ph, panX, panY);
+            case WAREHOUSE -> { if (selectedWarehouse != null) drawWarehouseView(g2, selectedWarehouse, pw, ph, panX, panY); }
+            case TRUCK     -> { if (selectedTruck     != null) drawTruckView    (g2, selectedTruck,     pw, ph, panX, panY); }
+        }
+    }
+
+    private void drawTruckView(Graphics2D g2, Truck truck, int pw, int ph, double px, double py) {
+        AffineTransform saved = g2.getTransform();
+        applyFitTransform(g2, pw, ph, px, py,
+                truck.getLength(),
+                truck.getWidth());
+        drawTruck(g2, truck);
+        registerHit(g2, truck.getLength(), truck.getWidth(), truck);
+        g2.setTransform(saved);
+    }
+
+    private void drawWarehouseView(Graphics2D g2, Warehouse wh, int pw, int ph, double px, double py) {
+        // Fir using the combined bounds of the warehouse and its truck row below it
+        double[] tb = truckRowBounds(wh);
+        AffineTransform saved = g2.getTransform();
+        applyFitTransform(g2, pw, ph, px, py, Math.max(wh.getLength(), tb[0]), tb[1]);
+
+        drawWarehouse(g2, wh);
+        for (Box b : wh.getBoxes()) drawBox(g2, b);
+
+        // Draw the truck row below the warehouse, one gap apart
+        double x = 0, y = wh.getWidth() + TRUCK_GAP;
+        for (Truck t : wh.getTrucks()) {
+            AffineTransform s = g2.getTransform();
+            g2.translate(x, y);
+            drawTruck(g2, t);
+            registerHit(g2, t.getLength(), t.getWidth(), t);
+            g2.setTransform(s);
+            x += t.getLength() + TRUCK_GAP;
+        }
+        g2.setTransform(saved);
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
     }
 
     private void drawSummary(Graphics2D g2, int pw, int ph, double px, double py, double zoom) {
         if (warehouses.isEmpty()) return;
+<<<<<<< HEAD
 
         double totalH = -WAREHOUSE_GAP, maxWarehouseWidth = 0, maxTruckAreaWidth = 0;
         ArrayList<TruckLayout> layouts = new ArrayList<>();
+=======
+        //First pass: total width and tallest colume across all warehouses.
+        double totalW = 0, maxH = 0;
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
         for (Warehouse wh : warehouses) {
             TruckLayout layout = truckLayout(wh);
             layouts.add(layout);
@@ -142,6 +245,7 @@ public class DisplaySystem {
 
         Viewport viewport = createViewport(pw, ph, px, py, maxW, totalH, zoom);
 
+<<<<<<< HEAD
         double cursorY = 0;
         for (int i = 0; i < warehouses.size(); i++) {
             Warehouse wh = warehouses.get(i);
@@ -153,6 +257,17 @@ public class DisplaySystem {
 
     // --- Layout ---
     private double truckHeadLength(Truck truck) { return truck.getLength() / 3.0; }
+=======
+        //Second pass: draw each warehouse at its own horizontal offset.
+        double cursorX = 0;
+        for (Warehouse wh : warehouses) {
+            AffineTransform sW = g2.getTransform();
+            g2.translate(cursorX, 0);
+
+            drawWarehouse(g2, wh);
+            registerHit(g2, wh.getLength(), wh.getWidth(), wh);
+            for (Box b : wh.getBoxes()) drawBox(g2, b);
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
 
     private double truckFootprint(Truck truck) {
         return truck.getLength() + TRUCK_HEAD_OFFSET + truckHeadLength(truck);
@@ -196,6 +311,7 @@ public class DisplaySystem {
         return rows;
     }
 
+<<<<<<< HEAD
     // Rows are stacked into columns; a new column starts when the stack would exceed the warehouse width.
     private TruckLayout truckLayout(Warehouse wh) {
         ArrayList<ArrayList<ArrayList<Truck>>> columns = new ArrayList<>();
@@ -208,6 +324,20 @@ public class DisplaySystem {
                 column = new ArrayList<>();
                 column.add(row);
             }
+=======
+    // --- Primitives ---
+
+    /**
+     * Returns {width, height} of a warehouse's truck row.
+     * Width is the sum of truck lengths plus gaps
+     * Height is the larger of the warehouse width and the truck row's bottom edge.
+     */
+    private double[] truckRowBounds(Warehouse wh) {
+        double w = 0, h = wh.getWidth();
+        for (Truck t : wh.getTrucks()) {
+            w += t.getLength() + TRUCK_GAP;
+            h = Math.max(h, wh.getWidth() + TRUCK_GAP + t.getWidth());
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
         }
         if (!column.isEmpty()) columns.add(column);
 
@@ -222,6 +352,7 @@ public class DisplaySystem {
         return new TruckLayout(columns, width, Math.max(wh.getWidth(), maxColumnHeight));
     }
 
+<<<<<<< HEAD
     // --- Drawing ---
     private void drawWarehouseLayout(Graphics2D g2, Warehouse wh, TruckLayout layout,
                                      Viewport viewport, double originX, double originY) {
@@ -251,6 +382,11 @@ public class DisplaySystem {
     }
 
     private void drawTruck(Graphics2D g2, Truck truck, Viewport viewport, double originX, double originY) {
+=======
+    /** Draws a truck (origin at top-left) and its loaded boxes. */
+    private void drawTruck(Graphics2D g2, Truck truck) {
+        Rectangle2D r = new Rectangle2D.Double(0, 0, truck.getLength(), truck.getWidth());
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
         g2.setColor(DisplayConst.truckColor);
         g2.fill(viewport.rectangle(originX, originY, truck.getLength(), truck.getWidth()));
         for (Box box : truck.getBoxesOnTruck()) {
@@ -261,7 +397,13 @@ public class DisplaySystem {
                 originY, truckHeadLength(truck), truck.getWidth()));
     }
 
+<<<<<<< HEAD
     private void drawBox(Graphics2D g2, Box box, Viewport viewport, double originX, double originY) {
+=======
+    /** Draws a box at its stored position, filled by type(centered). */
+    private void drawBox(Graphics2D g2, Box box) {
+        double x = box.getXPos(), y = box.getYPos();
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
         double len = box.getLength(), wid = box.getWidth();
         Rectangle2D r = viewport.rectangle(originX + box.getXPos(), originY + box.getYPos(), len, wid);
 
@@ -273,7 +415,11 @@ public class DisplaySystem {
         g2.draw(r);
         g2.setStroke(oldStroke);
 
+<<<<<<< HEAD
         // centered label
+=======
+        //Scale the label font with the smaller box dimension so it fits.
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
         String s = String.valueOf(box.getBoxType());
         Font old = g2.getFont();
         g2.setFont(old.deriveFont(Font.BOLD, (float) (Math.max(1.0, Math.min(len, wid) * 0.6) * viewport.scale())));
@@ -284,6 +430,7 @@ public class DisplaySystem {
         g2.setFont(old);
     }
 
+<<<<<<< HEAD
     // --- Scale logic ---
     private Viewport createViewport(int panelW, int panelH, double panX, double panY,
                                     double modelW, double modelH, double zoom) {
@@ -292,5 +439,55 @@ public class DisplaySystem {
         return new Viewport(scale,
                 panelW / 2.0 + panX - modelW * scale / 2.0,
                 panelH / 2.0 + panY - modelH * scale / 2.0);
+=======
+    /** Draws a warehouse (origin at top-left). */
+    private void drawWarehouse(Graphics2D g2, Warehouse wh) {
+        Rectangle2D r = new Rectangle2D.Double(0, 0, wh.getLength(), wh.getWidth());
+        g2.setColor(DisplayConst.warehouseColor);
+        g2.fill(r);
+        g2.setColor(DisplayConst.warehouseOutlineColor);
+        g2.draw(r);
+    }
+
+    /**
+     * Registers a rectangle (in current model space) as a click target.
+     *
+     * The transformed used is (Init⁻¹ · current), i.e. the outer HiDPI scale is
+     * stripped, so stored bounds are in logical coordinates and match
+     * MouseEvent.getX/getY.
+     * */
+    private void registerHit(Graphics2D g2, double modelW, double modelH, Object target) {
+        try {
+            AffineTransform logical = new AffineTransform(tInit);
+            logical.invert();
+            logical.concatenate(g2.getTransform());
+
+            Shape shape = logical.createTransformedShape(
+                    new Rectangle2D.Double(0, 0, modelW, modelH));
+            hits.add(new Hit(shape.getBounds2D(), target));
+        } catch (NoninvertibleTransformException e) {
+        }
+    }
+
+    // --- Scale logic ---
+
+    /**
+     * Concatenates a transform onto {@code g2} that fits a {@code modelW x modelH}
+     * rectangle (centred on model origin) into the panel with {@link #PADDING}
+     * margin, then shifts it by {@code (panX, panY}.
+     */
+    private void applyFitTransform(Graphics2D g2, int panelW, int panelH,
+                                   double panX, double panY,
+                                   double modelW, double modelH) {
+        if (modelW <= 0 || modelH <= 0) return;
+        double scale = Math.min(
+                (panelW - 2 * PADDING) / modelW,
+                (panelH - 2 * PADDING) / modelH);
+        if (scale <= 0 || !Double.isFinite(scale)) scale = 0.001;
+
+        g2.translate(panelW / 2.0 + panX, panelH / 2.0 + panY);
+        g2.scale(scale, scale);
+        g2.translate(-modelW / 2.0, -modelH / 2.0);
+>>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
     }
 }
