@@ -34,10 +34,15 @@ public class ViewPanel extends JPanel{
         DisplaySystem.HitTarget hit = display.hitTest(x, y);
 
         if (hit == null) {
-            if (display.getMode() == DisplaySystem.Mode.TRUCK && backToWarehouseId >= 0)
+            if (display.getMode() == DisplaySystem.Mode.TRUCK && backToWarehouseId >= 0) {
+                canvas.resetZoom();
                 display.displayWarehouse(backToWarehouseId);
-            else
+            } else {
+                if (display.getMode() != DisplaySystem.Mode.SUMMARY) {
+                    canvas.resetZoom();
+                }
                 display.displaySummary();
+            }
             backToWarehouseId = -1;
             return;
         }
@@ -45,9 +50,11 @@ public class ViewPanel extends JPanel{
         if (hit.isTruck()) {
             backToWarehouseId = (display.getMode() == DisplaySystem.Mode.WAREHOUSE)
                     ? display.getSelectedWarehouseId() : -1;
+            canvas.resetZoom();
             display.displayTruck(hit.truck().getTruckId());
         } else {
             backToWarehouseId = -1;
+            canvas.resetZoom();
             display.displayWarehouse(hit.warehouse().getId());
         }
     }
@@ -56,12 +63,18 @@ public class ViewPanel extends JPanel{
     // Inner canvas: paint, and click-forward
     // ============================================================
     private final class CanvasPanel extends JPanel implements KeyListener, ActionListener {
-        private static final double MOVE_SPEED = 2.0;
+        private static final double MOVE_SPEED = 8.0;
+        private static final double HORIZONTAL_MOVE_SPEED = 12.0;
+        private static final double SHIFT_MOVE_MULTIPLIER = 60.0;
+        private static final double MAX_ZOOM = 15.0;
         private static final double SMOOTHING = 0.10;
         private double offsetX;
         private double offsetY;
         private double velocityX;
         private double velocityY;
+        private boolean shiftDown;
+        private double zoom = 1.0;
+        private double targetZoom = 1.0;
         private final Set<Integer> pressedKeys;
         private final Timer animationTimer;
         private static final int TIMER_DELAY_MS = 15;
@@ -79,7 +92,17 @@ public class ViewPanel extends JPanel{
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
+                    canvas.requestFocusInWindow();
                     ViewPanel.this.handleClick(e.getX(), e.getY());
+                }
+            });
+            addFocusListener(new FocusAdapter() {
+                @Override
+                public void focusLost(FocusEvent e) {
+                    pressedKeys.clear();
+                    shiftDown = false;
+                    velocityX = 0;
+                    velocityY = 0;
                 }
             });
 
@@ -87,6 +110,11 @@ public class ViewPanel extends JPanel{
             this.animationTimer.start();
         }
 
+        private void resetZoom() {
+            zoom = 1.0;
+            targetZoom = 1.0;
+            display.setZoom(zoom);
+        }
 
         @Override
         protected void paintComponent(Graphics g) {
@@ -104,22 +132,25 @@ public class ViewPanel extends JPanel{
         public void actionPerformed(ActionEvent e) {
             double targetVelocityX = 0;
             double targetVelocityY = 0;
+            double movementMultiplier = shiftDown
+                    ? SHIFT_MOVE_MULTIPLIER * zoom : 1.0;
 
             if (pressedKeys.contains(KeyEvent.VK_LEFT)) {
-                targetVelocityX -= MOVE_SPEED;
+                targetVelocityX += HORIZONTAL_MOVE_SPEED * movementMultiplier;
             }
             if (pressedKeys.contains(KeyEvent.VK_RIGHT)) {
-                targetVelocityX += MOVE_SPEED;
+                targetVelocityX -= HORIZONTAL_MOVE_SPEED * movementMultiplier;
             }
             if (pressedKeys.contains(KeyEvent.VK_UP)) {
-                targetVelocityY -= MOVE_SPEED;
+                targetVelocityY += MOVE_SPEED * movementMultiplier;
             }
             if (pressedKeys.contains(KeyEvent.VK_DOWN)) {
-                targetVelocityY += MOVE_SPEED;
+                targetVelocityY -= MOVE_SPEED * movementMultiplier;
             }
 
-            velocityX += (targetVelocityX - velocityX) * SMOOTHING;
-            velocityY += (targetVelocityY - velocityY) * SMOOTHING;
+            double smoothing = shiftDown ? 1.0 : SMOOTHING;
+            velocityX += (targetVelocityX - velocityX) * smoothing;
+            velocityY += (targetVelocityY - velocityY) * smoothing;
 
             if (Math.abs(velocityX) < 0.01 && targetVelocityX == 0) {
                 velocityX = 0;
@@ -131,17 +162,38 @@ public class ViewPanel extends JPanel{
             offsetX += velocityX;
             offsetY += velocityY;
 
+            if (pressedKeys.contains(KeyEvent.VK_I)) {
+                targetZoom = Math.min(MAX_ZOOM, targetZoom * 1.02);
+            }
+            if (pressedKeys.contains(KeyEvent.VK_O)) {
+                targetZoom = Math.max(0.1, targetZoom / 1.02);
+            }
+            double previousZoom = zoom;
+            zoom += (targetZoom - zoom) * 0.2;
+            if (Math.abs(targetZoom - zoom) < 0.001) zoom = targetZoom;
+            double zoomRatio = zoom / previousZoom;
+            offsetX *= zoomRatio;
+            offsetY *= zoomRatio;
+            display.setZoom(zoom);
             repaint();
         }
 
         @Override
         public void keyPressed(KeyEvent e) {
-            pressedKeys.add(e.getKeyCode());
+            shiftDown = e.isShiftDown() || e.getKeyCode() == KeyEvent.VK_SHIFT;
+            if (pressedKeys.add(e.getKeyCode())) {
+                if (e.getKeyCode() == KeyEvent.VK_I) {
+                    targetZoom = Math.min(MAX_ZOOM, targetZoom * 1.1);
+                } else if (e.getKeyCode() == KeyEvent.VK_O) {
+                    targetZoom = Math.max(0.1, targetZoom / 1.1);
+                }
+            }
         }
 
         @Override
         public void keyReleased(KeyEvent e) {
             pressedKeys.remove(e.getKeyCode());
+            shiftDown = e.isShiftDown();
         }
 
         @Override

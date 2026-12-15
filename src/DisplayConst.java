@@ -2,11 +2,10 @@ import java.awt.Color;
 import java.util.HashMap;
 
 public class DisplayConst {
-
     public static final HashMap<Character, Color> boxColors = new HashMap<>();
 
     public static final Color truckColor = Color.lightGray;
-    public static final Color backgroundColor = Color.WHITE;
+    public static final Color backgroundColor = Color.BLACK;
     public static final Color warehouseColor = Color.gray;
 
     static {

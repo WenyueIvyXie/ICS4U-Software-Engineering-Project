@@ -8,7 +8,7 @@ import java.util.Map;
 public class Main {
     public static void main(String[] args) throws IOException {
         DisplaySystem displaySystem = new DisplaySystem();
-        loadFrom("textData.txt", displaySystem);
+        loadFrom("data.txt", displaySystem);
         displaySystem.start();
     }
 
@@ -39,7 +39,7 @@ public class Main {
                 Box b = new Box(types.get(t[2].charAt(0)), t[1], i(t[3]));
                 int bx = 0;
                 for (Box existing : w.getBoxes()) {
-                    bx = Math.max(bx, existing.getXPos() + existing.getLength() + 2);
+                    bx = Math.max(bx, existing.getXPos() + existing.getLength());
                 }
                 b.setPosition(bx, 0);
                 w.addBox(b);
