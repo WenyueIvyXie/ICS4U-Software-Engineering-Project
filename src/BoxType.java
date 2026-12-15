@@ -5,6 +5,9 @@ public class BoxType {
     private final int height;
 
     public BoxType(char classId, int length, int width, int height){
+        if (Character.isWhitespace(classId) || length <= 0 || width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Box type must have an ID and positive dimensions.");
+        }
         this.classId = classId;
         this.length = length;
         this.width = width;

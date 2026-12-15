@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.List;
 
 public class Warehouse {
     private final int id;
@@ -8,6 +9,9 @@ public class Warehouse {
     private final int width;
 
     public Warehouse(int id, int length, int width){
+        if (length <= 0 || width <= 0) {
+            throw new IllegalArgumentException("Warehouse dimensions must be positive.");
+        }
         this.id = id;
         this.length = length;
         this.width = width;
@@ -17,10 +21,47 @@ public class Warehouse {
 
 
     // Add a box to the warehouse
-    public void addBox(Box box) {
-        if (box != null && findBox(box.getBoxId()) == null) {
-            boxes.add(box);
+    public boolean addBox(Box box) {
+        if (box == null || findBox(box.getBoxId()) != null || !canFit(box, box.getXPos(), box.getYPos(), null)) {
+            return false;
         }
+        boxes.add(box);
+        return true;
+    }
+
+    public int[] findFirstFit(Box box) {
+        return findFirstFit(box, null);
+    }
+
+    int[] findFirstFit(Box box, Box ignoredBox) {
+        if (box == null || box.getLength() > length || box.getWidth() > width) {
+            return null;
+        }
+        for (int y = 0; y <= width - box.getWidth(); y++) {
+            for (int x = 0; x <= length - box.getLength(); x++) {
+                if (canFit(box, x, y, ignoredBox)) {
+                    return new int[]{x, y};
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean canFit(Box box, int x, int y, Box ignoredBox) {
+        if (box == null || x < 0 || y < 0
+                || (long) x + box.getLength() > length
+                || (long) y + box.getWidth() > width) {
+            return false;
+        }
+        for (Box existing : boxes) {
+            if (existing == ignoredBox) continue;
+            boolean overlaps = x < (long) existing.getXPos() + existing.getLength()
+                    && (long) x + box.getLength() > existing.getXPos()
+                    && y < (long) existing.getYPos() + existing.getWidth()
+                    && (long) y + box.getWidth() > existing.getYPos();
+            if (overlaps) return false;
+        }
+        return true;
     }
 
     // Add a truck to the warehouse
@@ -65,6 +106,6 @@ public class Warehouse {
     public int getLength(){return this.length;}
     public int getWidth(){return this.width;}
     public int getId(){return this.id;}
-    public ArrayList<Box> getBoxes(){return this.boxes;}
-    public ArrayList<Truck> getTrucks(){return this.trucks;}
+    public List<Box> getBoxes(){return List.copyOf(boxes);}
+    public List<Truck> getTrucks(){return List.copyOf(trucks);}
 }

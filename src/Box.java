@@ -6,6 +6,9 @@ public class Box {
     private int yPos = 0;
 
     public Box(BoxType boxType, String id, int weight){
+        if (boxType == null || id == null || id.isBlank() || weight < 0) {
+            throw new IllegalArgumentException("Box requires a type, ID, and non-negative weight.");
+        }
         this.boxType = boxType;
         this.boxId = id;
         this.weight = weight;

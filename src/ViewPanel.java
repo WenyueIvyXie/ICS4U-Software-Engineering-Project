@@ -14,15 +14,14 @@ import javax.swing.*;
  *     <li><b>Move Box</b> — box id, destination kind (Warehouse / Truck), destination id.</li>
  *</ul>
  *
- * <p>The panel does not mutate the model itself. Form submissions and clicks are
- * translated into commands / selection changes and forwarded to
- * {@link DisplaySystem} (and, for add/move, to receiving system and placement
- * obtained from it</p>
+ * <p>Form submissions and clicks are forwarded to {@link DisplaySystem}, which
+ * validates model changes and chooses first-fit box positions.</p>
  */
 public class ViewPanel extends JPanel{
     private final DisplaySystem display;
     private final CanvasPanel canvas;
     private final JPanel controlPanel;
+    private JLabel statusLabel;
 
     /**
      * Warehouse to return to when leaving truck mode; -1 = summary.
@@ -66,14 +65,6 @@ public class ViewPanel extends JPanel{
 
         add(layered, BorderLayout.CENTER);
 
-        canvas.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                handleClick(e.getX(), e.getY());
-            }
-        });
-
-
     }
 
     @Override
@@ -93,7 +84,8 @@ public class ViewPanel extends JPanel{
         addWarehouseCombo = new JComboBox<>();
         refreshWarehouseCombo();
         addBoxIdField  = new JTextField();
-        addTypeCombo   = new JComboBox<>(new Character[]{'A', 'B', 'C', 'D'}); //get from receiving system
+        addTypeCombo   = new JComboBox<>();
+        refreshBoxTypeCombo();
         addWeightField = new JTextField();
         JButton addSubmit = new JButton("Add");
 
@@ -129,6 +121,9 @@ public class ViewPanel extends JPanel{
 
         panel.add(addPanel);
         panel.add(movePanel);
+        statusLabel = new JLabel(" ");
+        statusLabel.setForeground(Color.RED);
+        panel.add(statusLabel);
 
         // BoxLayout now reports the real content height; only pin the width.
         Dimension pref = panel.getPreferredSize();
@@ -146,59 +141,63 @@ public class ViewPanel extends JPanel{
         }
     }
 
-    private void submitAddBox() {
-//        BoxCommandHandler handler = display.getCommandHandler();
-//        if (handler == null) return;
+    public void refreshBoxTypeCombo() {
+        if (addTypeCombo == null) return;
+        addTypeCombo.removeAllItems();
+        display.getBoxTypes().keySet().stream().sorted().forEach(addTypeCombo::addItem);
+    }
 
+    private void submitAddBox() {
         Integer whId  = (Integer)   addWarehouseCombo.getSelectedItem();
         String  boxId =             addBoxIdField.getText().trim();
         Character type = (Character) addTypeCombo.getSelectedItem();
         String  wtStr =             addWeightField.getText().trim();
 
         if (whId == null || boxId.isEmpty() || type == null || wtStr.isEmpty()) {
+            showStatus("Select a warehouse and enter the box details.", false);
             return;
         }
         int weight;
         try {
             weight = Integer.parseInt(wtStr);
         } catch (NumberFormatException ex) {
+            showStatus("Weight must be a whole number.", false);
             return;
         }
 
         try {
-//            handler.addBoxToWarehouse(whId, boxId, type, weight);
-            clearAddForm();
-        } catch (Exception ex) {
+            display.addBoxToWarehouse(whId, boxId, type, weight);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            showStatus(ex.getMessage(), false);
+            return;
         }
+        clearAddForm();
+        showStatus("Box added.", true);
     }
 
     private void submitMoveBox() {
-////        BoxCommandHandler handler = display.getCommandHandler();
-//        if (handler == null) return;
-
         String boxId     = moveBoxIdField.getText().trim();
         String destType  = (String) moveDestTypeCombo.getSelectedItem();
         String destIdStr = moveDestIdField.getText().trim();
 
         if (boxId.isEmpty() || destType == null || destIdStr.isEmpty()) {
+            showStatus("Enter a box ID and destination.", false);
             return;
         }
 
         try {
-            if ("Warehouse".equals(destType)) {
-                int whId;
-                try {
-                    whId = Integer.parseInt(destIdStr);
-                } catch (NumberFormatException ex) {
-                    return;
-                }
-//                handler.moveBoxToWarehouse(boxId, whId);
-            } else {
-//                handler.moveBoxToTruck(boxId, destIdStr);
-            }
-            clearMoveForm();
-        } catch (Exception ex) {
+            display.moveBox(boxId, destType, destIdStr);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            showStatus(ex.getMessage(), false);
+            return;
         }
+        clearMoveForm();
+        showStatus("Box moved.", true);
+    }
+
+    private void showStatus(String message, boolean success) {
+        statusLabel.setForeground(success ? new Color(0, 120, 0) : Color.RED);
+        statusLabel.setText(message);
     }
 
     private void clearAddForm()  { addBoxIdField.setText("");  addWeightField.setText(""); }
@@ -234,22 +233,16 @@ public class ViewPanel extends JPanel{
         }
 
         if (hit.isTruck()) {
-<<<<<<< HEAD
-            backToWarehouseId = (display.getMode() == DisplaySystem.Mode.WAREHOUSE)
-                    ? display.getSelectedWarehouseId() : -1;
-            canvas.resetZoom();
-            display.displayTruck(hit.truck().getTruckId());
-=======
-            if (display.getMode() == DisplaySystem.Mode.TRUCK){
+            if (display.getMode() == DisplaySystem.Mode.TRUCK) {
                 backToWarehouseId = -1;
+                canvas.resetZoom();
                 display.displaySummary();
-            }
-            else {
+            } else {
                 backToWarehouseId = (display.getMode() == DisplaySystem.Mode.WAREHOUSE)
                         ? display.getSelectedWarehouseId() : -1;
+                canvas.resetZoom();
                 display.displayTruck(hit.truck().getTruckId());
             }
->>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
         } else {
             backToWarehouseId = -1;
             canvas.resetZoom();
@@ -291,7 +284,6 @@ public class ViewPanel extends JPanel{
             setBackground(DisplayConst.backgroundColor);
             setFocusable(true);
             addKeyListener(this);
-<<<<<<< HEAD
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
@@ -308,8 +300,6 @@ public class ViewPanel extends JPanel{
                     velocityY = 0;
                 }
             });
-=======
->>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
 
             this.animationTimer = new Timer(TIMER_DELAY_MS, this);
             this.animationTimer.start();
@@ -318,6 +308,10 @@ public class ViewPanel extends JPanel{
         private void resetZoom() {
             zoom = 1.0;
             targetZoom = 1.0;
+            offsetX = 0;
+            offsetY = 0;
+            velocityX = 0;
+            velocityY = 0;
             display.setZoom(zoom);
         }
 
@@ -341,30 +335,16 @@ public class ViewPanel extends JPanel{
                     ? SHIFT_MOVE_MULTIPLIER * zoom : 1.0;
 
             if (pressedKeys.contains(KeyEvent.VK_LEFT)) {
-<<<<<<< HEAD
                 targetVelocityX += HORIZONTAL_MOVE_SPEED * movementMultiplier;
             }
             if (pressedKeys.contains(KeyEvent.VK_RIGHT)) {
                 targetVelocityX -= HORIZONTAL_MOVE_SPEED * movementMultiplier;
-=======
-                targetVelocityX += MOVE_SPEED;
->>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
-            }
-            if (pressedKeys.contains(KeyEvent.VK_RIGHT)) {
-                targetVelocityX -= MOVE_SPEED;
             }
             if (pressedKeys.contains(KeyEvent.VK_UP)) {
-<<<<<<< HEAD
                 targetVelocityY += MOVE_SPEED * movementMultiplier;
             }
             if (pressedKeys.contains(KeyEvent.VK_DOWN)) {
                 targetVelocityY -= MOVE_SPEED * movementMultiplier;
-=======
-                targetVelocityY += MOVE_SPEED;
-            }
-            if (pressedKeys.contains(KeyEvent.VK_DOWN)) {
-                targetVelocityY -= MOVE_SPEED;
->>>>>>> 81548c4ac142f9c416f8c52d825d36349d068f64
             }
 
             double smoothing = shiftDown ? 1.0 : SMOOTHING;
