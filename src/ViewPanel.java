@@ -4,28 +4,12 @@ import java.util.HashSet;
 import java.util.Set;
 import javax.swing.*;
 
-/**
- * Swing view for the visualization
- *
- * <p>a {@link CanvasPanel} that fills the whole panel and an overlaid
- * control panel (in a {@link JLayeredPane}) with two forms:</p>
- * <ul>
- *     <li><b>Add Box</b> — warehouse (dropdown), box id, type (dropdown), weight;</li>
- *     <li><b>Move Box</b> — box id, destination kind (Warehouse / Truck), destination id.</li>
- *</ul>
- *
- * <p>Form submissions and clicks are forwarded to {@link DisplaySystem}, which
- * validates model changes and chooses first-fit box positions.</p>
- */
 public class ViewPanel extends JPanel{
     private final DisplaySystem display;
     private final CanvasPanel canvas;
     private final JPanel controlPanel;
     private JLabel statusLabel;
 
-    /**
-     * Warehouse to return to when leaving truck mode; -1 = summary.
-     */
     private int backToWarehouseId = -1;
 
     // --- Add-box form widgets ---
@@ -38,12 +22,6 @@ public class ViewPanel extends JPanel{
     private JComboBox<String>   moveDestTypeCombo;
     private JTextField          moveDestIdField;
 
-    /**
-     * Creates a view for the given display system.
-     *
-     * @param display the display system this panel renders and sends input to;
-     *                must not be {@code null}
-     */
     public ViewPanel(DisplaySystem display) {
         this.display = display;
         this.canvas = new CanvasPanel();
@@ -203,18 +181,6 @@ public class ViewPanel extends JPanel{
     private void clearAddForm()  { addBoxIdField.setText("");  addWeightField.setText(""); }
     private void clearMoveForm() { moveBoxIdField.setText(""); moveDestIdField.setText(""); }
 
-    // ============================================================
-    // Click navigation
-    // ============================================================
-    /**
-    * Routes a canvas click to the display system: clicking a warehouse focuses
-    * it; clicking a truck focuses it (or returns to summary if already in
-    * truck mode); clicking empty space leaves truck mode (back to its
-    * originating warehouse if any) or returns to summary.
-    *
-    * @param x horizontal click coordinate in canvas pixels
-    * @param y vertical click coordinate in canvas pixels
-    **/
     void handleClick(int x, int y) {
         DisplaySystem.HitTarget hit = display.hitTest(x, y);
 
@@ -250,13 +216,6 @@ public class ViewPanel extends JPanel{
         }
     }
 
-    // ============================================================
-    // Inner canvas: paint, and click-forward
-    // ============================================================
-
-     /** Canvas that renders the scene via {@link DisplaySystem#drawScene} and
-        * implements smooth arrow-key panning.
-      **/
     private final class CanvasPanel extends JPanel implements KeyListener, ActionListener {
         private static final double MOVE_SPEED = 8.0;
         private static final double HORIZONTAL_MOVE_SPEED = 12.0;
