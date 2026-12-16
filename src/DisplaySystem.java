@@ -7,7 +7,6 @@ import java.awt.Stroke;
 import java.awt.geom.Rectangle2D;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +39,7 @@ public class DisplaySystem {
     };
     private static final DecimalFormat NUMBER = new DecimalFormat("0.##");
 
-    private List<Warehouse> warehouses;
-    private final List<BoxType> boxTypes = new ArrayList<>();
+    private final PlacementSystem placement;
     private final Map<Character, Color> boxColors = new HashMap<>();
     private final List<Hit> hits = new ArrayList<>();
     private Warehouse selectedWarehouse;
@@ -50,13 +48,12 @@ public class DisplaySystem {
     private ViewPanel viewPanel;
     private double zoom = 1;
 
-    public DisplaySystem() {
-        this(new ArrayList<>());
+    public DisplaySystem(PlacementSystem placement) {
+        this.placement = placement;
+        rebuildBoxColors(placement.getBoxTypes());
     }
 
-    public DisplaySystem(List<Warehouse> warehouses) {
-        this.warehouses = warehouses;
-    }
+    public PlacementSystem getPlacement() { return placement; }
 
     public void start() {
         JFrame frame = new JFrame("Warehouse View");
@@ -76,7 +73,7 @@ public class DisplaySystem {
     }
 
     public void setWarehouses(List<Warehouse> warehouses) {
-        this.warehouses = warehouses;
+        placement.setWarehouses(warehouses);
         selectedWarehouse = null;
         selectedTruck = null;
         mode = Mode.SUMMARY;
@@ -85,20 +82,21 @@ public class DisplaySystem {
     }
 
     public void setBoxTypes(List<BoxType> types) {
-        boxTypes.clear();
-        boxTypes.addAll(types);
-        boxColors.clear();
-        for (int i = 0; i < boxTypes.size(); i++) {
-            Color c = i < BOX_PALETTE.length
-                    ? BOX_PALETTE[i]
-                    : Color.getHSBColor(((i - BOX_PALETTE.length) * 0.15f) % 1f, 0.7f, 0.9f);
-            boxColors.put(boxTypes.get(i).id(), c);
-        }
+        placement.setBoxTypes(types);
+        rebuildBoxColors(types);
         if (viewPanel != null) viewPanel.refreshBoxTypeCombo();
     }
 
-    public List<Warehouse> getWarehouses() { return Collections.unmodifiableList(warehouses); }
-    public List<BoxType> getBoxTypes() { return Collections.unmodifiableList(boxTypes); }
+    private void rebuildBoxColors(List<BoxType> types) {
+        boxColors.clear();
+        for (int i = 0; i < types.size(); i++) {
+            Color c = i < BOX_PALETTE.length
+                    ? BOX_PALETTE[i]
+                    : Color.getHSBColor(((i - BOX_PALETTE.length) * 0.15f) % 1f, 0.7f, 0.9f);
+            boxColors.put(types.get(i).id(), c);
+        }
+    }
+
     public Mode getMode() { return mode; }
     public int getSelectedWarehouseId() { return selectedWarehouse == null ? -1 : selectedWarehouse.getId(); }
 
@@ -114,74 +112,15 @@ public class DisplaySystem {
     }
 
     public void displayWarehouse(int warehouseId) {
-        selectedWarehouse = findWarehouse(warehouseId);
+        selectedWarehouse = placement.findWarehouse(warehouseId);
         mode = Mode.WAREHOUSE;
         refresh();
     }
 
     public void displayTruck(String truckId) {
-        selectedTruck = findTruck(truckId);
+        selectedTruck = placement.findTruck(truckId);
         mode = Mode.TRUCK;
         refresh();
-    }
-
-    public String addBox(int warehouseId, String boxId, char typeId, double weight) {
-        if (findOwner(boxId) != null) return "Box ID already exists.";
-        Warehouse w = findWarehouse(warehouseId);
-        if (w == null) return "Warehouse " + warehouseId + " not found.";
-        BoxType type = findBoxType(typeId);
-        if (type == null) return "Box type " + typeId + " not found.";
-        if (!w.addBox(new Box(type, boxId, weight))) return "No room in the warehouse.";
-        refresh();
-        return null;
-    }
-
-    public String moveBoxToWarehouse(String boxId, int warehouseId) {
-        return move(boxId, findWarehouse(warehouseId), "Warehouse " + warehouseId + " not found.");
-    }
-
-    public String moveBoxToTruck(String boxId, String truckId) {
-        return move(boxId, findTruck(truckId), "Truck " + truckId + " not found.");
-    }
-
-    private String move(String boxId, Warehouse dest, String missingMsg) {
-        Warehouse src = findOwner(boxId);
-        if (src == null) return "Box " + boxId + " not found.";
-        if (dest == null) return missingMsg;
-        Box box = src.findBox(boxId);
-        src.removeBox(box);
-        if (!dest.addBox(box)) {
-            src.addBox(box, box.getX(), box.getY());
-            return "No room in the destination.";
-        }
-        refresh();
-        return null;
-    }
-
-    private BoxType findBoxType(char id) {
-        for (BoxType t : boxTypes) if (t.id() == id) return t;
-        return null;
-    }
-
-    private Warehouse findWarehouse(int id) {
-        for (Warehouse w : warehouses) if (w.getId() == id) return w;
-        return null;
-    }
-
-    private Truck findTruck(String id) {
-        for (Warehouse w : warehouses) {
-            Truck t = w.findTruck(id);
-            if (t != null) return t;
-        }
-        return null;
-    }
-
-    private Warehouse findOwner(String boxId) {
-        for (Warehouse w : warehouses) {
-            if (w.findBox(boxId) != null) return w;
-            for (Truck t : w.getTrucks()) if (t.findBox(boxId) != null) return w;
-        }
-        return null;
     }
 
     private Hit topHit(int x, int y) {
@@ -234,6 +173,7 @@ public class DisplaySystem {
     }
 
     private void drawSummary(Graphics2D g2, int panelWidth, int panelHeight, double panX, double panY) {
+        List<Warehouse> warehouses = placement.getWarehouses();
         List<TruckLayout> layouts = new ArrayList<>();
         double totalHeight = 0;
         double maxWhLen = 0;

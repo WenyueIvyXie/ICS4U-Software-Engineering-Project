@@ -10,9 +10,9 @@ import java.util.TreeMap;
 public class Main {
     public static void main(String[] args) throws IOException {
         ArrayList<BoxType> types = loadTypes("types.txt");
-        DisplaySystem display = new DisplaySystem();
-        display.setBoxTypes(types);
-        display.setWarehouses(loadWarehouses("data.txt", types));
+        List<Warehouse> warehouses = loadWarehouses("data.txt", types);
+        PlacementSystem placement = new PlacementSystem(warehouses, types);
+        DisplaySystem display = new DisplaySystem(placement);
         display.start();
     }
 

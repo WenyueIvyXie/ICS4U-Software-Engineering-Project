@@ -1,11 +1,11 @@
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridLayout;
 import java.awt.RenderingHints;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -17,6 +17,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -36,20 +38,23 @@ public class ViewPanel extends JPanel {
     private static final Color SUCCESS_COLOR = new Color(0x7BDC7B);
     private static final Color HOVER_TEXT_COLOR = new Color(0x1766FF);
     private static final Font HOVER_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 13);
+    private static final int MENU_WIDTH = 225;
 
     private final DisplaySystem display;
     private final CanvasPanel canvas = new CanvasPanel();
+    private final JLayeredPane layers;
     private final JPanel menu;
     private final JButton openButton = button("Menu");
     private int returnWarehouseId = -1;
 
-    private JComboBox<Integer> addWarehouseCombo;
-    private JTextField addBoxIdField;
-    private JComboBox<Character> addTypeCombo;
-    private JTextField addWeightField;
-    private JTextField moveBoxIdField;
-    private JComboBox<String> moveDestinationType;
-    private JTextField moveDestinationField;
+    private JComboBox<String> addEntityCombo;
+    private JPanel boxFields, truckFields;
+    private JComboBox<Integer> addBoxWarehouse, addTruckWarehouse;
+    private JComboBox<Character> addBoxType;
+    private JTextField addBoxId, addBoxWeight, addTruckId, addTruckLength, addTruckWidth, addTruckHeight, addTruckMaxWeight;
+    private JTextField moveBoxId, moveDestId;
+    private JComboBox<String> moveDestType, removeEntityCombo;
+    private JTextField removeId;
     private JLabel statusLabel;
 
     public ViewPanel(DisplaySystem display) {
@@ -58,12 +63,13 @@ public class ViewPanel extends JPanel {
         openButton.setVisible(false);
         openButton.addActionListener(e -> setMenuOpen(true));
 
-        JLayeredPane layers = new JLayeredPane() {
+        layers = new JLayeredPane() {
             @Override
             public void doLayout() {
                 canvas.setBounds(0, 0, getWidth(), getHeight());
-                menu.setBounds(10, 10, menu.getPreferredSize().width, menu.getPreferredSize().height);
-                openButton.setBounds(10, 10, 70, 28);
+                int h = Math.max(20, menu.getPreferredSize().height);
+                menu.setBounds(6, 6, MENU_WIDTH, h);
+                openButton.setBounds(6, 6, 58, 22);
             }
         };
         layers.add(canvas, JLayeredPane.DEFAULT_LAYER);
@@ -75,30 +81,29 @@ public class ViewPanel extends JPanel {
     }
 
     @Override
-    public boolean requestFocusInWindow() {
-        return canvas.requestFocusInWindow();
-    }
+    public boolean requestFocusInWindow() { return canvas.requestFocusInWindow(); }
 
     public void refreshWarehouseCombo() {
-        addWarehouseCombo.removeAllItems();
-        for (Warehouse w : display.getWarehouses()) {
-            addWarehouseCombo.addItem(w.getId());
+        addBoxWarehouse.removeAllItems();
+        addTruckWarehouse.removeAllItems();
+        for (Warehouse w : display.getPlacement().getWarehouses()) {
+            addBoxWarehouse.addItem(w.getId());
+            addTruckWarehouse.addItem(w.getId());
         }
     }
 
     public void refreshBoxTypeCombo() {
-        addTypeCombo.removeAllItems();
-        for (BoxType t : display.getBoxTypes()) {
-            addTypeCombo.addItem(t.id());
-        }
+        addBoxType.removeAllItems();
+        for (BoxType t : display.getPlacement().getBoxTypes()) addBoxType.addItem(t.id());
     }
 
-    private static <T extends JComponent> T flat(T comp) {
-        comp.setBackground(FIELD_COLOR);
-        comp.setForeground(TEXT_COLOR);
-        comp.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(LINE_COLOR), BorderFactory.createEmptyBorder(2, 6, 2, 6)));
-        return comp;
+    private static <T extends JComponent> T flat(T c) {
+        c.setBackground(FIELD_COLOR);
+        c.setForeground(TEXT_COLOR);
+        c.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(LINE_COLOR), BorderFactory.createEmptyBorder(1, 3, 1, 3)));
+        if (c instanceof JTextField tf) tf.setCaretColor(TEXT_COLOR);
+        return c;
     }
 
     private static JButton button(String text) {
@@ -109,83 +114,126 @@ public class ViewPanel extends JPanel {
         b.setFocusPainted(false);
         b.setContentAreaFilled(false);
         b.setOpaque(true);
+        b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
+        b.setAlignmentX(Component.LEFT_ALIGNMENT);
         return b;
+    }
+
+    private static JLabel label(String text, boolean section) {
+        JLabel l = new JLabel(text);
+        l.setForeground(section ? MUTED_COLOR : TEXT_COLOR);
+        if (section) l.setFont(l.getFont().deriveFont(Font.BOLD, 10f));
+        l.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return l;
     }
 
     private static JPanel row(String name, JComponent field) {
         JLabel l = new JLabel(name);
         l.setForeground(TEXT_COLOR);
-        l.setPreferredSize(new Dimension(72, 24));
-        JPanel p = new JPanel(new BorderLayout(6, 0));
+        l.setPreferredSize(new Dimension(68, 19));
+        JPanel p = new JPanel(new BorderLayout(3, 0));
         p.setOpaque(false);
+        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
+        p.setAlignmentX(Component.LEFT_ALIGNMENT);
         p.add(l, BorderLayout.WEST);
         p.add(field, BorderLayout.CENTER);
         return p;
     }
 
+    private static JPanel column(JComponent... items) {
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setOpaque(false);
+        p.setAlignmentX(Component.LEFT_ALIGNMENT);
+        for (int i = 0; i < items.length; i++) {
+            if (i > 0) p.add(Box.createVerticalStrut(2));
+            p.add(items[i]);
+        }
+        return p;
+    }
+
     private JPanel buildMenu() {
-        addWarehouseCombo = flat(new JComboBox<>());
-        addBoxIdField = flat(new JTextField());
-        addBoxIdField.setCaretColor(TEXT_COLOR);
-        addTypeCombo = flat(new JComboBox<>());
-        addWeightField = flat(new JTextField());
-        addWeightField.setCaretColor(TEXT_COLOR);
+        addEntityCombo = flat(new JComboBox<>(new String[]{"Box", "Truck"}));
+        addBoxWarehouse = flat(new JComboBox<>());
+        addBoxId = flat(new JTextField());
+        addBoxType = flat(new JComboBox<>());
+        addBoxWeight = flat(new JTextField());
+
+        addTruckWarehouse = flat(new JComboBox<>());
+        addTruckId = flat(new JTextField());
+        addTruckLength = flat(new JTextField());
+        addTruckWidth = flat(new JTextField());
+        addTruckHeight = flat(new JTextField());
+        addTruckMaxWeight = flat(new JTextField());
         refreshWarehouseCombo();
         refreshBoxTypeCombo();
 
-        moveBoxIdField = flat(new JTextField());
-        moveBoxIdField.setCaretColor(TEXT_COLOR);
-        moveDestinationType = flat(new JComboBox<>(new String[]{"Warehouse", "Truck"}));
-        moveDestinationField = flat(new JTextField());
-        moveDestinationField.setCaretColor(TEXT_COLOR);
+        boxFields = column(
+                row("Warehouse", addBoxWarehouse),
+                row("ID", addBoxId),
+                row("Type", addBoxType),
+                row("Weight", addBoxWeight));
+        truckFields = column(
+                row("Warehouse", addTruckWarehouse),
+                row("ID", addTruckId),
+                row("Length", addTruckLength),
+                row("Width", addTruckWidth),
+                row("Height", addTruckHeight),
+                row("MaxWt", addTruckMaxWeight));
+        truckFields.setVisible(false);
+
+        addEntityCombo.addActionListener(e -> {
+            boolean isTruck = "Truck".equals(addEntityCombo.getSelectedItem());
+            boxFields.setVisible(!isTruck);
+            truckFields.setVisible(isTruck);
+            menu.revalidate();
+            if (layers != null) layers.revalidate();
+            menu.repaint();
+        });
+
+        moveBoxId = flat(new JTextField());
+        moveDestType = flat(new JComboBox<>(new String[]{"Warehouse", "Truck"}));
+        moveDestId = flat(new JTextField());
+        removeEntityCombo = flat(new JComboBox<>(new String[]{"Box", "Truck"}));
+        removeId = flat(new JTextField());
 
         statusLabel = new JLabel(" ");
         statusLabel.setForeground(ERROR_COLOR);
+        statusLabel.setFont(statusLabel.getFont().deriveFont(11f));
+        statusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JButton closeButton = button("\u00d7");
-        closeButton.setPreferredSize(new Dimension(28, 24));
-        closeButton.addActionListener(e -> setMenuOpen(false));
-
-        JLabel title = new JLabel("Controls");
-        title.setForeground(TEXT_COLOR);
-        title.setFont(title.getFont().deriveFont(Font.BOLD));
+        JButton closeBtn = button("\u00d7");
+        closeBtn.setPreferredSize(new Dimension(20, 18));
+        closeBtn.setMaximumSize(new Dimension(20, 18));
+        closeBtn.addActionListener(e -> setMenuOpen(false));
 
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
+        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
+        header.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel title = new JLabel("Controls");
+        title.setForeground(TEXT_COLOR);
+        title.setFont(title.getFont().deriveFont(Font.BOLD));
         header.add(title, BorderLayout.WEST);
-        header.add(closeButton, BorderLayout.EAST);
+        header.add(closeBtn, BorderLayout.EAST);
 
-        JLabel addLabel = new JLabel("ADD BOX");
-        addLabel.setForeground(MUTED_COLOR);
-        addLabel.setFont(addLabel.getFont().deriveFont(Font.BOLD));
+        JButton addBtn = button("Add");
+        addBtn.addActionListener(e -> submitAdd());
+        JButton moveBtn = button("Move");
+        moveBtn.addActionListener(e -> submitMoveBox());
+        JButton removeBtn = button("Remove");
+        removeBtn.addActionListener(e -> submitRemove());
 
-        JLabel moveLabel = new JLabel("MOVE BOX");
-        moveLabel.setForeground(MUTED_COLOR);
-        moveLabel.setFont(moveLabel.getFont().deriveFont(Font.BOLD));
-
-        JButton addButton = button("Add");
-        addButton.addActionListener(e -> submitAddBox());
-        JButton moveButton = button("Move");
-        moveButton.addActionListener(e -> submitMoveBox());
-
-        JPanel panel = new JPanel(new GridLayout(0, 1, 0, 6));
+        JPanel panel = column(
+                header,
+                label("ADD", true), row("Entity", addEntityCombo), boxFields, truckFields, addBtn,
+                label("MOVE BOX", true), row("Box ID", moveBoxId), row("To", moveDestType), row("ID", moveDestId), moveBtn,
+                label("REMOVE", true), row("Entity", removeEntityCombo), row("ID", removeId), removeBtn,
+                statusLabel);
+        panel.setOpaque(true);
         panel.setBackground(MENU_COLOR);
         panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(LINE_COLOR), BorderFactory.createEmptyBorder(10, 10, 10, 10)));
-        panel.add(header);
-        panel.add(addLabel);
-        panel.add(row("Warehouse", addWarehouseCombo));
-        panel.add(row("Box ID", addBoxIdField));
-        panel.add(row("Type", addTypeCombo));
-        panel.add(row("Weight", addWeightField));
-        panel.add(addButton);
-        panel.add(moveLabel);
-        panel.add(row("Box ID", moveBoxIdField));
-        panel.add(row("Move to", moveDestinationType));
-        panel.add(row("ID", moveDestinationField));
-        panel.add(moveButton);
-        panel.add(statusLabel);
-        panel.setPreferredSize(new Dimension(240, panel.getPreferredSize().height));
+                BorderFactory.createLineBorder(LINE_COLOR), BorderFactory.createEmptyBorder(4, 5, 4, 5)));
         return panel;
     }
 
@@ -199,21 +247,43 @@ public class ViewPanel extends JPanel {
         statusLabel.setText(error == null ? success : error);
     }
 
-    private void submitAddBox() {
-        Integer wId = (Integer) addWarehouseCombo.getSelectedItem();
-        Character tId = (Character) addTypeCombo.getSelectedItem();
-        String boxId = addBoxIdField.getText().trim();
-        String weightStr = addWeightField.getText().trim();
-        if (wId == null || tId == null || boxId.isEmpty() || weightStr.isEmpty()) {
+    private void submitAdd() {
+        if ("Truck".equals(addEntityCombo.getSelectedItem())) {
+            Integer wId = (Integer) addTruckWarehouse.getSelectedItem();
+            String id = addTruckId.getText().trim();
+            String l = addTruckLength.getText().trim(), w = addTruckWidth.getText().trim(),
+                    h = addTruckHeight.getText().trim(), wt = addTruckMaxWeight.getText().trim();
+            if (wId == null || id.isEmpty() || l.isEmpty() || w.isEmpty() || h.isEmpty() || wt.isEmpty()) {
+                report("Fill in all fields.", null);
+                return;
+            }
+            try {
+                String err = display.getPlacement().addTruck(
+                        wId, id, Integer.parseInt(l), Integer.parseInt(w), Integer.parseInt(h), Double.parseDouble(wt));
+                report(err, "Truck added.");
+                if (err == null) {
+                    addTruckId.setText(""); addTruckLength.setText(""); addTruckWidth.setText("");
+                    addTruckHeight.setText(""); addTruckMaxWeight.setText("");
+                    display.refresh();
+                }
+            } catch (NumberFormatException e) {
+                report("Invalid truck numbers.", null);
+            }
+            return;
+        }
+        Integer wId = (Integer) addBoxWarehouse.getSelectedItem();
+        Character tId = (Character) addBoxType.getSelectedItem();
+        String id = addBoxId.getText().trim(), wt = addBoxWeight.getText().trim();
+        if (wId == null || tId == null || id.isEmpty() || wt.isEmpty()) {
             report("Fill in all fields.", null);
             return;
         }
         try {
-            String err = display.addBox(wId, boxId, tId, Double.parseDouble(weightStr));
+            String err = display.getPlacement().addBox(wId, id, tId, Double.parseDouble(wt));
             report(err, "Box added.");
             if (err == null) {
-                addBoxIdField.setText("");
-                addWeightField.setText("");
+                addBoxId.setText(""); addBoxWeight.setText("");
+                display.refresh();
             }
         } catch (NumberFormatException e) {
             report("Weight must be a number.", null);
@@ -221,42 +291,51 @@ public class ViewPanel extends JPanel {
     }
 
     private void submitMoveBox() {
-        String boxId = moveBoxIdField.getText().trim();
-        String destId = moveDestinationField.getText().trim();
+        String boxId = moveBoxId.getText().trim(), destId = moveDestId.getText().trim();
         if (boxId.isEmpty() || destId.isEmpty()) {
             report("Fill in all fields.", null);
             return;
         }
         String err;
-        if ("Warehouse".equals(moveDestinationType.getSelectedItem())) {
+        if ("Warehouse".equals(moveDestType.getSelectedItem())) {
             try {
-                err = display.moveBoxToWarehouse(boxId, Integer.parseInt(destId));
+                err = display.getPlacement().moveBoxToWarehouse(boxId, Integer.parseInt(destId));
             } catch (NumberFormatException e) {
                 report("Warehouse ID must be a number.", null);
                 return;
             }
         } else {
-            err = display.moveBoxToTruck(boxId, destId);
+            err = display.getPlacement().moveBoxToTruck(boxId, destId);
         }
         report(err, "Box moved.");
         if (err == null) {
-            moveBoxIdField.setText("");
-            moveDestinationField.setText("");
+            moveBoxId.setText(""); moveDestId.setText("");
+            display.refresh();
+        }
+    }
+
+    private void submitRemove() {
+        String id = removeId.getText().trim();
+        if (id.isEmpty()) {
+            report("Enter an ID.", null);
+            return;
+        }
+        boolean isTruck = "Truck".equals(removeEntityCombo.getSelectedItem());
+        String err = isTruck ? display.getPlacement().removeTruck(id) : display.getPlacement().removeBox(id);
+        report(err, isTruck ? "Truck removed." : "Box removed.");
+        if (err == null) {
+            removeId.setText("");
+            display.refresh();
         }
     }
 
     private void handleClick(int x, int y) {
         Warehouse clicked = display.containerAt(x, y);
         DisplaySystem.Mode mode = display.getMode();
-        if (clicked != null || mode != DisplaySystem.Mode.SUMMARY) {
-            canvas.resetView();
-        }
+        if (clicked != null || mode != DisplaySystem.Mode.SUMMARY) canvas.resetView();
         if (mode == DisplaySystem.Mode.TRUCK) {
-            if (returnWarehouseId >= 0) {
-                display.displayWarehouse(returnWarehouseId);
-            } else {
-                display.displaySummary();
-            }
+            if (returnWarehouseId >= 0) display.displayWarehouse(returnWarehouseId);
+            else display.displaySummary();
             returnWarehouseId = -1;
         } else if (clicked instanceof Truck truck) {
             returnWarehouseId = mode == DisplaySystem.Mode.WAREHOUSE ? display.getSelectedWarehouseId() : -1;
@@ -271,33 +350,24 @@ public class ViewPanel extends JPanel {
     }
 
     private final class CanvasPanel extends JPanel {
-        private static final double VERTICAL_SPEED = 8;
-        private static final double HORIZONTAL_SPEED = 12;
-        private static final double FAST_MULTIPLIER = 60;
-        private static final double SMOOTHING = 0.1;
-        private static final double MIN_ZOOM = 0.1;
-        private static final double MAX_ZOOM = 15;
+        private static final double VERTICAL_SPEED = 8, HORIZONTAL_SPEED = 12, FAST_MULTIPLIER = 60;
+        private static final double SMOOTHING = 0.1, MIN_ZOOM = 0.1, MAX_ZOOM = 15;
 
         private final Set<Integer> pressedKeys = new HashSet<>();
-        private double panX, panY, velocityX, velocityY;
-        private double zoom = 1, targetZoom = 1;
+        private double panX, panY, velocityX, velocityY, zoom = 1, targetZoom = 1;
         private boolean shiftDown;
         private int mouseX = Integer.MIN_VALUE, mouseY = Integer.MIN_VALUE;
 
         CanvasPanel() {
             setBackground(DisplaySystem.BACKGROUND_COLOR);
             setFocusable(true);
-
             addKeyListener(new KeyAdapter() {
                 @Override
                 public void keyPressed(KeyEvent e) {
                     shiftDown = e.isShiftDown();
                     if (pressedKeys.add(e.getKeyCode())) {
-                        if (e.getKeyCode() == KeyEvent.VK_I) {
-                            targetZoom = Math.min(MAX_ZOOM, targetZoom * 1.1);
-                        } else if (e.getKeyCode() == KeyEvent.VK_O) {
-                            targetZoom = Math.max(MIN_ZOOM, targetZoom / 1.1);
-                        }
+                        if (e.getKeyCode() == KeyEvent.VK_I) targetZoom = Math.min(MAX_ZOOM, targetZoom * 1.1);
+                        else if (e.getKeyCode() == KeyEvent.VK_O) targetZoom = Math.max(MIN_ZOOM, targetZoom / 1.1);
                     }
                 }
 
@@ -307,7 +377,6 @@ public class ViewPanel extends JPanel {
                     shiftDown = e.isShiftDown();
                 }
             });
-
             addFocusListener(new FocusAdapter() {
                 @Override
                 public void focusLost(FocusEvent e) {
@@ -317,7 +386,6 @@ public class ViewPanel extends JPanel {
                     velocityY = 0;
                 }
             });
-
             MouseAdapter mouse = new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
@@ -339,17 +407,12 @@ public class ViewPanel extends JPanel {
             };
             addMouseListener(mouse);
             addMouseMotionListener(mouse);
-
             new Timer(15, e -> step()).start();
         }
 
         void resetView() {
-            panX = 0;
-            panY = 0;
-            velocityX = 0;
-            velocityY = 0;
-            zoom = 1;
-            targetZoom = 1;
+            panX = 0; panY = 0; velocityX = 0; velocityY = 0;
+            zoom = 1; targetZoom = 1;
             display.setZoom(1);
         }
 
@@ -361,10 +424,8 @@ public class ViewPanel extends JPanel {
 
         private void step() {
             double speed = shiftDown ? FAST_MULTIPLIER * zoom : 1;
-            double vx = axis(KeyEvent.VK_LEFT, KeyEvent.VK_A, KeyEvent.VK_RIGHT, KeyEvent.VK_D)
-                    * HORIZONTAL_SPEED * speed;
-            double vy = axis(KeyEvent.VK_UP, KeyEvent.VK_W, KeyEvent.VK_DOWN, KeyEvent.VK_S)
-                    * VERTICAL_SPEED * speed;
+            double vx = axis(KeyEvent.VK_LEFT, KeyEvent.VK_A, KeyEvent.VK_RIGHT, KeyEvent.VK_D) * HORIZONTAL_SPEED * speed;
+            double vy = axis(KeyEvent.VK_UP, KeyEvent.VK_W, KeyEvent.VK_DOWN, KeyEvent.VK_S) * VERTICAL_SPEED * speed;
             double s = shiftDown ? 1 : SMOOTHING;
             velocityX += (vx - velocityX) * s;
             velocityY += (vy - velocityY) * s;
@@ -400,11 +461,9 @@ public class ViewPanel extends JPanel {
             if (lines.isEmpty()) return;
             g2.setFont(HOVER_FONT);
             FontMetrics m = g2.getFontMetrics();
-            int pad = 8;
-            int w = 0;
+            int pad = 8, w = 0;
             for (String line : lines) w = Math.max(w, m.stringWidth(line));
-            int boxW = w + 2 * pad;
-            int boxH = m.getHeight() * lines.size() + 2 * pad;
+            int boxW = w + 2 * pad, boxH = m.getHeight() * lines.size() + 2 * pad;
             int x = Math.min(mouseX + 14, getWidth() - boxW - 4);
             int y = Math.min(mouseY + 14, getHeight() - boxH - 4);
 
