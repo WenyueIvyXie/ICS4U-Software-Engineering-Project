@@ -1,54 +1,61 @@
-import java.awt.*;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.Stroke;
 import java.awt.geom.Rectangle2D;
+import java.text.DecimalFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import javax.swing.*;
+import javax.swing.JFrame;
 
 public class DisplaySystem {
     public enum Mode { SUMMARY, WAREHOUSE, TRUCK }
-    public record HitTarget(Warehouse warehouse, Truck truck) {
-        public boolean isTruck() { return truck != null; }
-    }
-    private record Hit(Rectangle2D bounds, Object target) {}
-    private record BoxLocation(Box box, Warehouse warehouse, Truck truck) {}
+
+    private record Hit(Rectangle2D bounds, Object item, Warehouse owner) {}
+    private record Placement(Truck truck, double x, double y) {}
+    private record TruckLayout(List<Placement> placements, double width, double height) {}
     private record Viewport(double scale, double offsetX, double offsetY) {
-        Rectangle2D rectangle(double x, double y, double width, double height) {
+        Rectangle2D rect(double x, double y, double width, double height) {
             return new Rectangle2D.Double(offsetX + x * scale, offsetY + y * scale, width * scale, height * scale);
         }
     }
-    private record TruckLayout(ArrayList<ArrayList<ArrayList<Truck>>> columns, double width, double height) {}
 
-    private static final double PADDING = 40.0;
-    private static final double TRUCK_GAP = 20.0;
-    private static final double TRUCK_HEAD_OFFSET = 5.0;
-    private static final double WAREHOUSE_GAP = 50.0;
+    private static final double PADDING = 40;
+    private static final double TRUCK_GAP = 20;
+    private static final double WAREHOUSE_GAP = 50;
+    private static final double HEAD_OFFSET = 5;
+    private static final double HEAD_RATIO = 0.25;
+    private static final float MIN_LABEL_FONT_SIZE = 4;
+    public static final Color BACKGROUND_COLOR = Color.BLACK;
+    private static final Color WAREHOUSE_COLOR = Color.GRAY;
+    private static final Color TRUCK_COLOR = Color.LIGHT_GRAY;
+    private static final Color[] BOX_PALETTE = {
+        new Color(0xE8575A), new Color(0xF5C842), new Color(0x5CBF6E), new Color(0x4A90E2),
+        new Color(0xF39A3D), new Color(0x9B6BD6), new Color(0x3CBFB4), new Color(0xEC7FB3)
+    };
+    private static final DecimalFormat NUMBER = new DecimalFormat("0.##");
 
-    private ArrayList<Warehouse> warehouses;
-    private Map<Character, BoxType> boxTypes = new HashMap<>();
+    private List<Warehouse> warehouses;
+    private final List<BoxType> boxTypes = new ArrayList<>();
+    private final Map<Character, Color> boxColors = new HashMap<>();
+    private final List<Hit> hits = new ArrayList<>();
     private Warehouse selectedWarehouse;
     private Truck selectedTruck;
     private Mode mode = Mode.SUMMARY;
     private ViewPanel viewPanel;
-    private final ArrayList<Hit> hits = new ArrayList<>();
-    private double zoom = 1.0;
+    private double zoom = 1;
 
-    public DisplaySystem() { this(new ArrayList<>()); }
-    public DisplaySystem(ArrayList<Warehouse> whs) { this.warehouses = whs; }
-
-    public void setWarehouse(ArrayList<Warehouse> whs) {
-        warehouses = whs;
-        selectedWarehouse = null;
-        selectedTruck = null;
-        mode = Mode.SUMMARY;
-        hits.clear();
-        if (viewPanel != null) viewPanel.refreshWarehouseCombo();
-        refresh();
+    public DisplaySystem() {
+        this(new ArrayList<>());
     }
 
-    public void setBoxTypes(Map<Character, BoxType> types) {
-        boxTypes = new HashMap<>(types);
-        if (viewPanel != null) viewPanel.refreshBoxTypeCombo();
+    public DisplaySystem(List<Warehouse> warehouses) {
+        this.warehouses = warehouses;
     }
 
     public void start() {
@@ -56,152 +63,49 @@ public class DisplaySystem {
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setSize(800, 600);
         frame.setLocationRelativeTo(null);
-        viewPanel = new ViewPanel(this);
-        frame.add(viewPanel);
+        frame.add(getViewPanel());
         frame.setVisible(true);
         viewPanel.requestFocusInWindow();
     }
 
-    // --- State ---
+    public ViewPanel getViewPanel() {
+        if (viewPanel == null) {
+            viewPanel = new ViewPanel(this);
+        }
+        return viewPanel;
+    }
+
+    public void setWarehouses(List<Warehouse> warehouses) {
+        this.warehouses = warehouses;
+        selectedWarehouse = null;
+        selectedTruck = null;
+        mode = Mode.SUMMARY;
+        if (viewPanel != null) viewPanel.refreshWarehouseCombo();
+        refresh();
+    }
+
+    public void setBoxTypes(List<BoxType> types) {
+        boxTypes.clear();
+        boxTypes.addAll(types);
+        boxColors.clear();
+        for (int i = 0; i < boxTypes.size(); i++) {
+            Color c = i < BOX_PALETTE.length
+                    ? BOX_PALETTE[i]
+                    : Color.getHSBColor(((i - BOX_PALETTE.length) * 0.15f) % 1f, 0.7f, 0.9f);
+            boxColors.put(boxTypes.get(i).id(), c);
+        }
+        if (viewPanel != null) viewPanel.refreshBoxTypeCombo();
+    }
+
+    public List<Warehouse> getWarehouses() { return Collections.unmodifiableList(warehouses); }
+    public List<BoxType> getBoxTypes() { return Collections.unmodifiableList(boxTypes); }
     public Mode getMode() { return mode; }
     public int getSelectedWarehouseId() { return selectedWarehouse == null ? -1 : selectedWarehouse.getId(); }
-    public ArrayList<Warehouse> getWarehouses() { return new ArrayList<>(warehouses); }
-    public Map<Character, BoxType> getBoxTypes() { return Map.copyOf(boxTypes); }
 
-    public void addBoxToWarehouse(int warehouseId, String boxId, char typeId, int weight) {
-        if (boxId == null || boxId.isBlank()) {
-            throw new IllegalArgumentException("Box ID is required.");
-        }
-        if (locateBox(boxId) != null) {
-            throw new IllegalArgumentException("A box with ID " + boxId + " already exists.");
-        }
-        Warehouse warehouse = findWarehouse(warehouseId);
-        if (warehouse == null) {
-            throw new IllegalArgumentException("Warehouse " + warehouseId + " was not found.");
-        }
-        BoxType type = boxTypes.get(typeId);
-        if (type == null) {
-            throw new IllegalArgumentException("Box type " + typeId + " was not found.");
-        }
+    public void setZoom(double zoom) { this.zoom = zoom; }
 
-        Box box = new Box(type, boxId, weight);
-        int[] position = warehouse.findFirstFit(box);
-        if (position == null) {
-            throw new IllegalArgumentException("The box does not fit in warehouse " + warehouseId + ".");
-        }
-        box.setPosition(position[0], position[1]);
-        if (!warehouse.addBox(box)) {
-            throw new IllegalStateException("Could not add the box to warehouse " + warehouseId + ".");
-        }
-        refresh();
-    }
-
-    public void moveBox(String boxId, String destinationType, String destinationId) {
-        if (boxId == null || boxId.isBlank()) {
-            throw new IllegalArgumentException("Box ID is required.");
-        }
-        BoxLocation source = locateBox(boxId);
-        if (source == null) {
-            throw new IllegalArgumentException("Box " + boxId + " was not found.");
-        }
-        if (destinationId == null || destinationId.isBlank()) {
-            throw new IllegalArgumentException("Destination ID is required.");
-        }
-
-        Warehouse destinationWarehouse = null;
-        Truck destinationTruck = null;
-        int[] position;
-        if ("Warehouse".equals(destinationType)) {
-            int warehouseId;
-            try {
-                warehouseId = Integer.parseInt(destinationId);
-            } catch (NumberFormatException ex) {
-                throw new IllegalArgumentException("Warehouse ID must be a number.", ex);
-            }
-            destinationWarehouse = findWarehouse(warehouseId);
-            if (destinationWarehouse == null) {
-                throw new IllegalArgumentException("Warehouse " + warehouseId + " was not found.");
-            }
-            position = destinationWarehouse.findFirstFit(
-                    source.box(), source.warehouse() == destinationWarehouse ? source.box() : null);
-        } else if ("Truck".equals(destinationType)) {
-            destinationTruck = findTruck(destinationId);
-            if (destinationTruck == null) {
-                throw new IllegalArgumentException("Truck " + destinationId + " was not found.");
-            }
-            position = destinationTruck.findFirstFit(
-                    source.box(), source.truck() == destinationTruck ? source.box() : null);
-        } else {
-            throw new IllegalArgumentException("Unsupported destination type.");
-        }
-        if (position == null) {
-            throw new IllegalArgumentException("The box does not fit in the selected destination.");
-        }
-
-        int oldX = source.box().getXPos();
-        int oldY = source.box().getYPos();
-        removeBox(source);
-        source.box().setPosition(position[0], position[1]);
-        boolean added = destinationWarehouse != null
-                ? destinationWarehouse.addBox(source.box())
-                : destinationTruck.addBox(source.box(), position[0], position[1]);
-        if (!added) {
-            source.box().setPosition(oldX, oldY);
-            restoreBox(source);
-            throw new IllegalStateException("The box could not be moved; its original location was restored.");
-        }
-        refresh();
-    }
-
-    private Warehouse findWarehouse(int id) {
-        for (Warehouse warehouse : warehouses) {
-            if (warehouse.getId() == id) return warehouse;
-        }
-        return null;
-    }
-
-    private Truck findTruck(String id) {
-        for (Warehouse warehouse : warehouses) {
-            Truck truck = warehouse.findTruck(id);
-            if (truck != null) return truck;
-        }
-        return null;
-    }
-
-    private BoxLocation locateBox(String id) {
-        for (Warehouse warehouse : warehouses) {
-            Box warehouseBox = warehouse.findBox(id);
-            if (warehouseBox != null) return new BoxLocation(warehouseBox, warehouse, null);
-            for (Truck truck : warehouse.getTrucks()) {
-                for (Box box : truck.getBoxesOnTruck()) {
-                    if (box.getBoxId().equals(id)) return new BoxLocation(box, null, truck);
-                }
-            }
-        }
-        return null;
-    }
-
-    private void removeBox(BoxLocation location) {
-        if (location.warehouse() != null) {
-            location.warehouse().removeBox(location.box());
-        } else {
-            location.truck().removeBox(location.box());
-        }
-    }
-
-    private void restoreBox(BoxLocation location) {
-        if (location.warehouse() != null) {
-            location.warehouse().addBox(location.box());
-        } else {
-            location.truck().addBox(location.box(), location.box().getXPos(), location.box().getYPos());
-        }
-    }
-
-    public void setZoom(double zoom) {
-        if (!Double.isFinite(zoom) || zoom <= 0) {
-            throw new IllegalArgumentException("Zoom must be finite and positive.");
-        }
-        this.zoom = zoom;
+    public void refresh() {
+        if (viewPanel != null) viewPanel.repaint();
     }
 
     public void displaySummary() {
@@ -210,231 +114,248 @@ public class DisplaySystem {
     }
 
     public void displayWarehouse(int warehouseId) {
-        for (Warehouse wh : warehouses) {
-            if (wh.getId() == warehouseId) {
-                selectedWarehouse = wh;
-                mode = Mode.WAREHOUSE;
-                refresh();
-                return;
-            }
-        }
+        selectedWarehouse = findWarehouse(warehouseId);
+        mode = Mode.WAREHOUSE;
+        refresh();
     }
 
     public void displayTruck(String truckId) {
-        for (Warehouse wh : warehouses) {
-            Truck t = wh.findTruck(truckId);
-            if (t != null) {
-                selectedTruck = t;
-                mode = Mode.TRUCK;
-                refresh();
-                return;
-            }
-        }
+        selectedTruck = findTruck(truckId);
+        mode = Mode.TRUCK;
+        refresh();
     }
 
-    private void refresh() { if (viewPanel != null) viewPanel.repaint(); }
+    public String addBox(int warehouseId, String boxId, char typeId, double weight) {
+        if (findOwner(boxId) != null) return "Box ID already exists.";
+        Warehouse w = findWarehouse(warehouseId);
+        if (w == null) return "Warehouse " + warehouseId + " not found.";
+        BoxType type = findBoxType(typeId);
+        if (type == null) return "Box type " + typeId + " not found.";
+        if (!w.addBox(new Box(type, boxId, weight))) return "No room in the warehouse.";
+        refresh();
+        return null;
+    }
 
-    // --- Hit testing (topmost drawn wins) ---
-    public HitTarget hitTest(int x, int y) {
-        for (int i = hits.size() - 1; i >= 0; i--) {
-            Hit h = hits.get(i);
-            if (h.bounds().contains(x, y)) {
-                if (h.target() instanceof Truck tr) return new HitTarget(null, tr);
-                return new HitTarget((Warehouse) h.target(), null);
-            }
+    public String moveBoxToWarehouse(String boxId, int warehouseId) {
+        return move(boxId, findWarehouse(warehouseId), "Warehouse " + warehouseId + " not found.");
+    }
+
+    public String moveBoxToTruck(String boxId, String truckId) {
+        return move(boxId, findTruck(truckId), "Truck " + truckId + " not found.");
+    }
+
+    private String move(String boxId, Warehouse dest, String missingMsg) {
+        Warehouse src = findOwner(boxId);
+        if (src == null) return "Box " + boxId + " not found.";
+        if (dest == null) return missingMsg;
+        Box box = src.findBox(boxId);
+        src.removeBox(box);
+        if (!dest.addBox(box)) {
+            src.addBox(box, box.getX(), box.getY());
+            return "No room in the destination.";
+        }
+        refresh();
+        return null;
+    }
+
+    private BoxType findBoxType(char id) {
+        for (BoxType t : boxTypes) if (t.id() == id) return t;
+        return null;
+    }
+
+    private Warehouse findWarehouse(int id) {
+        for (Warehouse w : warehouses) if (w.getId() == id) return w;
+        return null;
+    }
+
+    private Truck findTruck(String id) {
+        for (Warehouse w : warehouses) {
+            Truck t = w.findTruck(id);
+            if (t != null) return t;
         }
         return null;
     }
 
-    // --- Rendering entry ---
-    public void drawScene(Graphics2D g2, int pw, int ph, double panX, double panY) {
+    private Warehouse findOwner(String boxId) {
+        for (Warehouse w : warehouses) {
+            if (w.findBox(boxId) != null) return w;
+            for (Truck t : w.getTrucks()) if (t.findBox(boxId) != null) return w;
+        }
+        return null;
+    }
+
+    private Hit topHit(int x, int y) {
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            if (hits.get(i).bounds().contains(x, y)) return hits.get(i);
+        }
+        return null;
+    }
+
+    public Warehouse containerAt(int x, int y) {
+        Hit hit = topHit(x, y);
+        return hit == null ? null : hit.owner();
+    }
+
+    public List<String> hoverLines(int x, int y) {
+        Hit hit = topHit(x, y);
+        if (hit == null) return List.of();
+        if (hit.item() instanceof Box b) {
+            return List.of("Box ID: " + b.getId(), "Type: " + b.getTypeId(),
+                    "Weight: " + NUMBER.format(b.getWeight()),
+                    "Length: " + b.getLength() + "  Width: " + b.getWidth() + "  Height: " + b.getHeight(),
+                    "Position: " + b.getX() + ", " + b.getY());
+        }
+        if (hit.item() instanceof Truck t) {
+            return List.of("Truck ID: " + t.getTruckId(),
+                    "Length: " + t.getLength() + "  Width: " + t.getWidth() + "  Height: " + t.getHeight(),
+                    "Max weight: " + NUMBER.format(t.getMaxWeight()),
+                    "Current weight: " + NUMBER.format(t.getTotalWeight()),
+                    "Boxes: " + t.getBoxes().size());
+        }
+        Warehouse w = (Warehouse) hit.item();
+        return List.of("Warehouse ID: " + w.getId(),
+                "Length: " + w.getLength() + "  Width: " + w.getWidth(),
+                "Boxes: " + w.getBoxes().size(), "Trucks: " + w.getTrucks().size());
+    }
+
+    public void drawScene(Graphics2D g2, int panelWidth, int panelHeight, double panX, double panY) {
         hits.clear();
-        if (pw <= 0 || ph <= 0) return;
         if (mode == Mode.SUMMARY) {
-            drawSummary(g2, pw, ph, panX, panY, zoom);
+            drawSummary(g2, panelWidth, panelHeight, panX, panY);
         } else if (mode == Mode.WAREHOUSE && selectedWarehouse != null) {
-            drawWarehouseView(g2, selectedWarehouse, pw, ph, panX, panY, zoom);
+            TruckLayout layout = layoutTrucks(selectedWarehouse);
+            Viewport vp = createViewport(panelWidth, panelHeight, panX, panY, layout.width(), layout.height());
+            drawWarehouse(g2, selectedWarehouse, layout, vp, 0, 0);
         } else if (mode == Mode.TRUCK && selectedTruck != null) {
-            drawTruckView(g2, selectedTruck, pw, ph, panX, panY, zoom);
+            double footprint = selectedTruck.getLength() + HEAD_OFFSET + selectedTruck.getLength() * HEAD_RATIO;
+            Viewport vp = createViewport(panelWidth, panelHeight, panX, panY, footprint, selectedTruck.getWidth());
+            drawTruck(g2, selectedTruck, vp, 0, 0);
         }
     }
 
-    private void drawTruckView(Graphics2D g2, Truck truck, int pw, int ph, double px, double py, double zoom) {
-        Viewport viewport = createViewport(pw, ph, px, py, truckFootprint(truck), truck.getWidth(), zoom);
-        drawTruck(g2, truck, viewport, 0, 0);
-    }
-
-    private void drawWarehouseView(Graphics2D g2, Warehouse wh, int pw, int ph, double px, double py, double zoom) {
-        TruckLayout layout = truckLayout(wh);
-        Viewport viewport = createViewport(pw, ph, px, py, layout.width(), layout.height(), zoom);
-        drawWarehouseLayout(g2, wh, layout, viewport, 0, 0);
-    }
-
-    private void drawSummary(Graphics2D g2, int pw, int ph, double px, double py, double zoom) {
-        if (warehouses.isEmpty()) return;
-
-        double totalH = -WAREHOUSE_GAP, maxWarehouseWidth = 0, maxTruckAreaWidth = 0;
-        ArrayList<TruckLayout> layouts = new ArrayList<>();
-        for (Warehouse wh : warehouses) {
-            TruckLayout layout = truckLayout(wh);
-            layouts.add(layout);
-            totalH += layout.height() + WAREHOUSE_GAP;
-            maxWarehouseWidth = Math.max(maxWarehouseWidth, wh.getLength());
-            maxTruckAreaWidth = Math.max(maxTruckAreaWidth, layout.width() - wh.getLength());
-        }
-        double maxW = maxWarehouseWidth + maxTruckAreaWidth;
-
-        Viewport viewport = createViewport(pw, ph, px, py, maxW, totalH, zoom);
-
-        double cursorY = 0;
+    private void drawSummary(Graphics2D g2, int panelWidth, int panelHeight, double panX, double panY) {
+        List<TruckLayout> layouts = new ArrayList<>();
+        double totalHeight = 0;
+        double maxWhLen = 0;
+        double maxTruckAreaW = 0;
         for (int i = 0; i < warehouses.size(); i++) {
-            Warehouse wh = warehouses.get(i);
-            TruckLayout layout = layouts.get(i);
-            drawWarehouseLayout(g2, wh, layout, viewport, maxWarehouseWidth - wh.getLength(), cursorY);
-            cursorY += layout.height() + WAREHOUSE_GAP;
+            Warehouse w = warehouses.get(i);
+            TruckLayout layout = layoutTrucks(w);
+            layouts.add(layout);
+            totalHeight += layout.height() + (i > 0 ? WAREHOUSE_GAP : 0);
+            maxWhLen = Math.max(maxWhLen, w.getLength());
+            maxTruckAreaW = Math.max(maxTruckAreaW, layout.width() - w.getLength());
+        }
+        Viewport vp = createViewport(panelWidth, panelHeight, panX, panY, maxWhLen + maxTruckAreaW, totalHeight);
+        double y = 0;
+        for (int i = 0; i < warehouses.size(); i++) {
+            Warehouse w = warehouses.get(i);
+            drawWarehouse(g2, w, layouts.get(i), vp, maxWhLen - w.getLength(), y);
+            y += layouts.get(i).height() + WAREHOUSE_GAP;
         }
     }
 
-    // --- Layout ---
-    private double truckHeadLength(Truck truck) { return truck.getLength() / 3.0; }
-
-    private double truckFootprint(Truck truck) {
-        return truck.getLength() + TRUCK_HEAD_OFFSET + truckHeadLength(truck);
-    }
-
-    private double rowWidth(ArrayList<Truck> row) {
-        double width = TRUCK_GAP * (row.size() - 1);
-        for (Truck truck : row) width += truckFootprint(truck);
-        return width;
-    }
-
-    private double rowHeight(ArrayList<Truck> row) {
-        double height = 0;
-        for (Truck truck : row) height = Math.max(height, truck.getWidth());
-        return height;
-    }
-
-    private double columnWidth(ArrayList<ArrayList<Truck>> column) {
-        double width = 0;
-        for (ArrayList<Truck> row : column) width = Math.max(width, rowWidth(row));
-        return width;
-    }
-
-    private double columnHeight(ArrayList<ArrayList<Truck>> column) {
-        double height = TRUCK_GAP * (column.size() - 1);
-        for (ArrayList<Truck> row : column) height += rowHeight(row);
-        return height;
-    }
-
-    private ArrayList<ArrayList<Truck>> truckRows(Warehouse wh) {
-        ArrayList<ArrayList<Truck>> rows = new ArrayList<>();
-        ArrayList<Truck> row = new ArrayList<>();
-        for (Truck truck : wh.getTrucks()) {
-            if (!row.isEmpty() && rowWidth(row) + TRUCK_GAP + truckFootprint(truck) > wh.getLength()) {
-                rows.add(row);
-                row = new ArrayList<>();
+    private List<List<Truck>> splitIntoRows(Warehouse warehouse) {
+        List<List<Truck>> rows = new ArrayList<>();
+        double rowWidth = 0;
+        for (Truck truck : warehouse.getTrucks()) {
+            double footprint = truck.getLength() + HEAD_OFFSET + truck.getLength() * HEAD_RATIO;
+            if (rows.isEmpty() || rowWidth + footprint > warehouse.getLength()) {
+                rows.add(new ArrayList<>());
+                rowWidth = 0;
             }
-            row.add(truck);
+            rows.get(rows.size() - 1).add(truck);
+            rowWidth += footprint + TRUCK_GAP;
         }
-        if (!row.isEmpty()) rows.add(row);
         return rows;
     }
 
-    // Rows are stacked into columns; a new column starts when the stack would exceed the warehouse width.
-    private TruckLayout truckLayout(Warehouse wh) {
-        ArrayList<ArrayList<ArrayList<Truck>>> columns = new ArrayList<>();
-        ArrayList<ArrayList<Truck>> column = new ArrayList<>();
-        for (ArrayList<Truck> row : truckRows(wh)) {
-            column.add(row);
-            if (column.size() > 1 && columnHeight(column) > wh.getWidth()) {
-                column.remove(row);
-                columns.add(column);
-                column = new ArrayList<>();
-                column.add(row);
+    private TruckLayout layoutTrucks(Warehouse warehouse) {
+        List<Placement> placements = new ArrayList<>();
+        double colX = warehouse.getLength() + TRUCK_GAP;
+        double colW = 0;
+        double y = 0;
+        double totalH = warehouse.getWidth();
+        for (List<Truck> row : splitIntoRows(warehouse)) {
+            double rowH = 0;
+            for (Truck t : row) rowH = Math.max(rowH, t.getWidth());
+            if (y > 0 && y + rowH > warehouse.getWidth()) {
+                colX += colW + TRUCK_GAP;
+                colW = 0;
+                y = 0;
             }
-        }
-        if (!column.isEmpty()) columns.add(column);
-
-        double totalColumnsWidth = TRUCK_GAP * (columns.size() - 1);
-        double maxColumnHeight = 0;
-        for (ArrayList<ArrayList<Truck>> c : columns) {
-            totalColumnsWidth += columnWidth(c);
-            maxColumnHeight = Math.max(maxColumnHeight, columnHeight(c));
-        }
-
-        double width = wh.getLength() + (columns.isEmpty() ? 0 : TRUCK_GAP + totalColumnsWidth);
-        return new TruckLayout(columns, width, Math.max(wh.getWidth(), maxColumnHeight));
-    }
-
-    // --- Drawing ---
-    private void drawWarehouseLayout(Graphics2D g2, Warehouse wh, TruckLayout layout,
-                                     Viewport viewport, double originX, double originY) {
-        g2.setColor(DisplayConst.warehouseColor);
-        Rectangle2D warehouseBounds = viewport.rectangle(originX, originY, wh.getLength(), wh.getWidth());
-        g2.fill(warehouseBounds);
-        hits.add(new Hit(warehouseBounds, wh));
-        for (Box box : wh.getBoxes()) {
-            drawBox(g2, box, viewport, originX, originY);
-        }
-
-        double columnX = wh.getLength() + TRUCK_GAP;
-        for (ArrayList<ArrayList<Truck>> column : layout.columns()) {
-            double y = 0;
-            for (ArrayList<Truck> row : column) {
-                double x = columnX;
-                for (Truck truck : row) {
-                    drawTruck(g2, truck, viewport, originX + x, originY + y);
-                    hits.add(new Hit(viewport.rectangle(originX + x, originY + y,
-                            truckFootprint(truck), truck.getWidth()), truck));
-                    x += truckFootprint(truck) + TRUCK_GAP;
-                }
-                y += rowHeight(row) + TRUCK_GAP;
+            double x = colX;
+            for (Truck t : row) {
+                double footprint = t.getLength() + HEAD_OFFSET + t.getLength() * HEAD_RATIO;
+                placements.add(new Placement(t, x, y));
+                x += footprint + TRUCK_GAP;
             }
-            columnX += columnWidth(column) + TRUCK_GAP;
+            colW = Math.max(colW, x - TRUCK_GAP - colX);
+            y += rowH + TRUCK_GAP;
+            totalH = Math.max(totalH, y - TRUCK_GAP);
         }
+        double totalW = placements.isEmpty() ? warehouse.getLength() : colX + colW;
+        return new TruckLayout(placements, totalW, totalH);
     }
 
-    private void drawTruck(Graphics2D g2, Truck truck, Viewport viewport, double originX, double originY) {
-        g2.setColor(DisplayConst.truckColor);
-        g2.fill(viewport.rectangle(originX, originY, truck.getLength(), truck.getWidth()));
-        for (Box box : truck.getBoxesOnTruck()) {
-            drawBox(g2, box, viewport, originX, originY);
-        }
-        g2.setColor(Color.GRAY);
-        g2.fill(viewport.rectangle(originX + truck.getLength() + TRUCK_HEAD_OFFSET,
-                originY, truckHeadLength(truck), truck.getWidth()));
-    }
-
-    private void drawBox(Graphics2D g2, Box box, Viewport viewport, double originX, double originY) {
-        double len = box.getLength(), wid = box.getWidth();
-        Rectangle2D r = viewport.rectangle(originX + box.getXPos(), originY + box.getYPos(), len, wid);
-
-        g2.setColor(DisplayConst.boxColors.getOrDefault(box.getBoxType(), Color.PINK));
-        g2.fill(r);
-        Stroke oldStroke = g2.getStroke();
-        g2.setStroke(new BasicStroke((float) (0.5 * viewport.scale())));
-        g2.setColor(Color.BLACK);
-        g2.draw(r);
-        g2.setStroke(oldStroke);
-
-        // centered label
-        String s = String.valueOf(box.getBoxType());
-        Font old = g2.getFont();
-        g2.setFont(old.deriveFont(Font.BOLD, (float) (Math.max(1.0, Math.min(len, wid) * 0.6) * viewport.scale())));
-        FontMetrics fm = g2.getFontMetrics();
-        float tx = (float) (r.getCenterX() - fm.stringWidth(s) / 2.0);
-        float ty = (float) (r.getCenterY() + (fm.getAscent() - fm.getDescent()) / 2.0);
-        g2.drawString(s, tx, ty);
-        g2.setFont(old);
-    }
-
-    // --- Scale logic ---
-    private Viewport createViewport(int panelW, int panelH, double panX, double panY,
-                                    double modelW, double modelH, double zoom) {
-        double scale = Math.min((panelW - 2 * PADDING) / modelW, (panelH - 2 * PADDING) / modelH) * zoom;
-        if (!Double.isFinite(scale) || scale <= 0) scale = 0.001;
+    private Viewport createViewport(int panelWidth, int panelHeight, double panX, double panY,
+                                    double modelWidth, double modelHeight) {
+        double scale = Math.min((panelWidth - 2 * PADDING) / modelWidth,
+                (panelHeight - 2 * PADDING) / modelHeight) * zoom;
         return new Viewport(scale,
-                panelW / 2.0 + panX - modelW * scale / 2.0,
-                panelH / 2.0 + panY - modelH * scale / 2.0);
+                panelWidth / 2.0 + panX - modelWidth * scale / 2,
+                panelHeight / 2.0 + panY - modelHeight * scale / 2);
+    }
+
+    private void drawWarehouse(Graphics2D g2, Warehouse warehouse, TruckLayout layout,
+                               Viewport vp, double originX, double originY) {
+        Rectangle2D bounds = vp.rect(originX, originY, warehouse.getLength(), warehouse.getWidth());
+        hits.add(new Hit(bounds, warehouse, warehouse));
+        g2.setColor(WAREHOUSE_COLOR);
+        g2.fill(bounds);
+        drawBoxes(g2, warehouse, vp, originX, originY);
+        for (Placement p : layout.placements()) {
+            drawTruck(g2, p.truck(), vp, originX + p.x(), originY + p.y());
+        }
+    }
+
+    private void drawTruck(Graphics2D g2, Truck truck, Viewport vp, double originX, double originY) {
+        double headLen = truck.getLength() * HEAD_RATIO;
+        double footprint = truck.getLength() + HEAD_OFFSET + headLen;
+        hits.add(new Hit(vp.rect(originX, originY, footprint, truck.getWidth()), truck, truck));
+        g2.setColor(TRUCK_COLOR);
+        g2.fill(vp.rect(originX, originY, truck.getLength(), truck.getWidth()));
+        drawBoxes(g2, truck, vp, originX, originY);
+        g2.setColor(Color.GRAY);
+        g2.fill(vp.rect(originX + truck.getLength() + HEAD_OFFSET, originY, headLen, truck.getWidth()));
+    }
+
+    private void drawBoxes(Graphics2D g2, Warehouse storage, Viewport vp, double originX, double originY) {
+        for (Box box : storage.getBoxes()) {
+            Rectangle2D bounds = vp.rect(originX + box.getX(), originY + box.getY(),
+                    box.getLength(), box.getWidth());
+            hits.add(new Hit(bounds, box, storage));
+            g2.setColor(boxColors.getOrDefault(box.getTypeId(), Color.LIGHT_GRAY));
+            g2.fill(bounds);
+            Stroke oldStroke = g2.getStroke();
+            g2.setStroke(new BasicStroke((float) (0.5 * vp.scale())));
+            g2.setColor(Color.BLACK);
+            g2.draw(bounds);
+            g2.setStroke(oldStroke);
+            drawLabel(g2, box, bounds, vp.scale());
+        }
+    }
+
+    private void drawLabel(Graphics2D g2, Box box, Rectangle2D bounds, double scale) {
+        float fontSize = (float) (Math.min(box.getLength(), box.getWidth()) * 0.6 * scale);
+        if (fontSize < MIN_LABEL_FONT_SIZE) return;
+        Font oldFont = g2.getFont();
+        g2.setFont(oldFont.deriveFont(Font.BOLD, fontSize));
+        FontMetrics m = g2.getFontMetrics();
+        String label = String.valueOf(box.getTypeId());
+        g2.drawString(label,
+                (float) (bounds.getCenterX() - m.stringWidth(label) / 2.0),
+                (float) (bounds.getCenterY() + (m.getAscent() - m.getDescent()) / 2.0));
+        g2.setFont(oldFont);
     }
 }

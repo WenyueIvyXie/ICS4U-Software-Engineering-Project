@@ -1,30 +1,27 @@
 public class Box {
-    private final BoxType boxType;
-    private final String boxId;
-    private final int weight;
-    private int xPos = 0;
-    private int yPos = 0;
+    private final BoxType type;
+    private final String id;
+    private final double weight;
+    private int x;
+    private int y;
 
-    public Box(BoxType boxType, String id, int weight){
-        if (boxType == null || id == null || id.isBlank() || weight < 0) {
-            throw new IllegalArgumentException("Box requires a type, ID, and non-negative weight.");
-        }
-        this.boxType = boxType;
-        this.boxId = id;
+    public Box(BoxType type, String id, double weight) {
+        this.type = type;
+        this.id = id;
         this.weight = weight;
     }
 
-    public void setPosition(int x, int y){
-        this.xPos = x;
-        this.yPos = y;
+    public void setPosition(int x, int y) {
+        this.x = x;
+        this.y = y;
     }
 
-    public String getBoxId(){return this.boxId;}
-    public char getBoxType(){return this.boxType.getClassId();}
-    public int getLength(){return this.boxType.getLength();}
-    public int getWidth(){return this.boxType.getWidth();}
-    public int getHeight(){return this.boxType.getHeight();}
-    public int getWeight(){return this.weight;}
-    public int getXPos(){return this.xPos;}
-    public int getYPos(){return this.yPos;}
+    public String getId() { return id; }
+    public char getTypeId() { return type.id(); }
+    public int getLength() { return type.length(); }
+    public int getWidth() { return type.width(); }
+    public int getHeight() { return type.height(); }
+    public double getWeight() { return weight; }
+    public int getX() { return x; }
+    public int getY() { return y; }
 }
