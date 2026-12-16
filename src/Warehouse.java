@@ -2,7 +2,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-
+/* A warehouse container: a rectangular floor area that holds boxes and
+ * (optionally) trucks. Also acts as the base class for {@link Truck},
+ * which shares the same 2D bin-packing logic but adds height and weight limits.
+ * */
 public class Warehouse {
     private final int id;
     private final int length;

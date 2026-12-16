@@ -27,7 +27,14 @@ import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.Timer;
-
+/**
+ * The main Swing panel: a zoomable / pannable canvas that draws the scene
+ * via {@link DisplaySystem}, plus an overlay menu for adding, moving, and
+ * removing boxes and trucks.
+ *
+ * Keyboard controls: WASD or arrow keys pan, I / O zoom in / out,
+ * Shift speeds up panning.
+ */
 public class ViewPanel extends JPanel {
     private static final Color MENU_COLOR = new Color(0x3A3A3A);
     private static final Color FIELD_COLOR = new Color(0x4A4A4A);
@@ -83,6 +90,7 @@ public class ViewPanel extends JPanel {
     @Override
     public boolean requestFocusInWindow() { return canvas.requestFocusInWindow(); }
 
+    /** Refreshes the warehouse dropdowns with the current warehouse list. */
     public void refreshWarehouseCombo() {
         addBoxWarehouse.removeAllItems();
         addTruckWarehouse.removeAllItems();
@@ -92,6 +100,7 @@ public class ViewPanel extends JPanel {
         }
     }
 
+    /** Refreshes the box type dropdown with the current box type list. */
     public void refreshBoxTypeCombo() {
         addBoxType.removeAllItems();
         for (BoxType t : display.getPlacement().getBoxTypes()) addBoxType.addItem(t.id());

@@ -1,3 +1,8 @@
+/* A truck is a specialized {@link Warehouse} with an additional vertical
+ * height limit and a maximum cargo weight. It inherits the 2D placement
+ * logic from {@link Warehouse} and adds the height/weight checks in
+ * {@link #canHold}.
+ */
 public class Truck extends Warehouse {
     private final String id;
     private final int height;

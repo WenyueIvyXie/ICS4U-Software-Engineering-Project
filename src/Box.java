@@ -1,3 +1,8 @@
+/**
+ * Represents a single box instance placed inside a warehouse or truck.
+ * Wraps a {@link BoxType} (defining dimensions) with an identity, weight,
+ * and a mutable (x, y) position on the storage floor.
+ */
 public class Box {
     private final BoxType type;
     private final String id;

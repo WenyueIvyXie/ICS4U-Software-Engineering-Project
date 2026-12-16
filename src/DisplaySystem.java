@@ -11,7 +11,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.JFrame;
-
+/**
+ * Renders the current state of the {@link PlacementSystem} in one of three
+ * modes: a summary view of all warehouses, a single warehouse view, or a
+ * single truck view. Handles hit-testing for mouse clicks, hover tooltips,
+ * and keeps the {@link ViewPanel} synchronized with the model.
+ */
 public class DisplaySystem {
     public enum Mode { SUMMARY, WAREHOUSE, TRUCK }
 
@@ -130,6 +135,10 @@ public class DisplaySystem {
         return null;
     }
 
+    /**
+     * @return the warehouse or truck whose clickable region contains (x, y),
+     *         or {@code null} if the click was on empty space.
+     */
     public Warehouse containerAt(int x, int y) {
         Hit hit = topHit(x, y);
         return hit == null ? null : hit.owner();
@@ -157,6 +166,14 @@ public class DisplaySystem {
                 "Boxes: " + w.getBoxes().size(), "Trucks: " + w.getTrucks().size());
     }
 
+    /**
+     * Draws the current mode's scene onto the given graphics context.
+     * Also rebuilds internal hit regions used by {@link #containerAt} and
+     * {@link #hoverLines}.
+     *
+     * @param panX horizontal pan offset in pixels
+     * @param panY vertical pan offset in pixels
+     */
     public void drawScene(Graphics2D g2, int panelWidth, int panelHeight, double panX, double panY) {
         hits.clear();
         if (mode == Mode.SUMMARY) {

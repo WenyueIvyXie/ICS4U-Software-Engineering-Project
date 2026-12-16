@@ -1,6 +1,9 @@
 import java.util.Collections;
 import java.util.List;
-
+/**
+ * High-level service coordinating all warehouses, box types and trucks.
+ * Provides lookup, add, remove, and move operations used by the UI.
+ */
 public class PlacementSystem {
     private List<Warehouse> warehouses;
     private List<BoxType> boxTypes;
