@@ -27,14 +27,35 @@ public class Warehouse {
         if (x < 0 || y < 0 || x + box.getLength() > length || y + box.getWidth() > width) {
             return false;
         }
+        return findOverlap(box, x, y) == null;
+    }
+
+    private Box findOverlap(Box box, int x, int y) {
         for (Box other : boxes) {
             boolean overlaps = x < other.getX() + other.getLength() && x + box.getLength() > other.getX()
                     && y < other.getY() + other.getWidth() && y + box.getWidth() > other.getY();
             if (overlaps) {
-                return false;
+                return other;
             }
         }
-        return true;
+        return null;
+    }
+
+    public int[] findFirstFit(Box box) {
+        for (int y = 0; y <= width - box.getWidth(); y++) {
+            for (int x = 0; x <= length - box.getLength(); x++) {
+                Box blocker = findOverlap(box, x, y);
+                if (blocker == null) {
+                    return new int[]{x, y};
+                }
+                x = blocker.getX() + blocker.getLength() - 1;
+            }
+        }
+        return null;
+    }
+
+    public boolean canFit(Box box) {
+        return findFirstFit(box) != null;
     }
 
     public boolean addBox(Box box, int x, int y) {
@@ -47,14 +68,8 @@ public class Warehouse {
     }
 
     public boolean addBox(Box box) {
-        for (int y = 0; y <= width - box.getWidth(); y++) {
-            for (int x = 0; x <= length - box.getLength(); x++) {
-                if (addBox(box, x, y)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        int[] position = findFirstFit(box);
+        return position != null && addBox(box, position[0], position[1]);
     }
 
     public void removeBox(Box box) {

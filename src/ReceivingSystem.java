@@ -1,32 +1,19 @@
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Scanner;
-
-
-
 import java.io.File;
-import java.io.FileReader;
-import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Scanner;
 
 /**
  * Manages the receiving of boxes and trucks into warehouses.
  * Handles importing data, creating objects, and assigning boxes and trucks to their respective warehouses.
  */
 public class ReceivingSystem {
-    private ArrayList<Box> boxes;
-    private ArrayList<Truck> trucks;
-    private ArrayList<Warehouse> warehouses;
-    private HashMap<String, BoxType> types;
-    /**
-     * Constructs a ReceivingSystem and initializes empty collections for boxes, trucks, warehouses, and box types.
-     */
-    public ReceivingSystem() {
-        this.boxes = new ArrayList<>();
-        this.trucks = new ArrayList<>();
-        this.warehouses = new ArrayList<>();
-        this.types = new HashMap<>();
-    }
+    private final ArrayList<Warehouse> warehouses = new ArrayList<>();
+    private final HashMap<Character, BoxType> types = new HashMap<>();
     private boolean loaded = false;
 
     /**
@@ -37,24 +24,27 @@ public class ReceivingSystem {
         if (!loaded) {
             // Read into a temporary system so a failed import can be retried.
             ReceivingSystem data = new ReceivingSystem();
-            String[] labels = {"box types", "warehouses", "boxes", "trucks"};
-            String[] keys = {"boxtype", "warehouse", "box", "truck"};
             try {
-                for (int i = 0; i < keys.length; i++) {
-                    System.out.println("Enter file name for " + labels[i] + ":");
-                    if (!kb.hasNextLine()) return;
-                    data.loadFile(new File(kb.nextLine().trim()), keys[i]);
-                }
+                System.out.println("Enter file name for box types:");
+                if (!kb.hasNextLine()) return;
+                data.loadTypes(new File(kb.nextLine().trim()));
+                System.out.println("Enter file name for warehouses, trucks and boxes:");
+                if (!kb.hasNextLine()) return;
+                data.loadData(new File(kb.nextLine().trim()));
             } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException e) {
                 System.out.println("Import failed: " + e.getMessage());
                 return;
             }
             types.putAll(data.types);
-            boxes.addAll(data.boxes);
-            trucks.addAll(data.trucks);
             warehouses.addAll(data.warehouses);
             loaded = true;
-            System.out.println("Loaded " + boxes.size() + " boxes, " + trucks.size()
+            int boxCount = 0, truckCount = 0;
+            for (Warehouse warehouse : warehouses) {
+                boxCount += warehouse.getBoxes().size();
+                truckCount += warehouse.getTrucks().size();
+                for (Truck truck : warehouse.getTrucks()) boxCount += truck.getBoxes().size();
+            }
+            System.out.println("Loaded " + boxCount + " boxes, " + truckCount
                     + " trucks, " + warehouses.size() + " warehouses.");
         }
         while (true) {
@@ -71,387 +61,256 @@ public class ReceivingSystem {
             String id = kb.nextLine().trim();
             System.out.println("Enter box type:");
             if (!kb.hasNextLine()) return;
-            String name = kb.nextLine().trim();
+            String typeName = kb.nextLine().trim();
             System.out.println("Enter box weight:");
             if (!kb.hasNextLine()) return;
             try {
-                int weight = Integer.parseInt(kb.nextLine().trim());
-                if (inputBox(id, name, weight)) {
-                    System.out.println("Box added successfully.");
-                    boolean validWarehouse = false;
-                    while (!validWarehouse) {
-                        System.out.println("Enter the warehouse ID for this box:");
-                        if (!kb.hasNextLine()) return;
-                        try {
-                            int warehouseID = Integer.parseInt(kb.nextLine().trim());
-                            for (Warehouse warehouse : warehouses) {
-                                if (warehouse.getWarehouseID() == warehouseID) {
-                                    addBox(boxes.get(boxes.size() - 1), warehouseID);
-                                    validWarehouse = true;
-                                }
-                            }
-                            if (!validWarehouse) {
-                                System.out.println("Warehouse not found. Please try again.");
-                            }
-                        } catch (NumberFormatException e) {
-                            System.out.println("Please enter a valid integer warehouse ID.");
-                        }
-                    }
-                }
+                double weight = Double.parseDouble(kb.nextLine().trim());
+                System.out.println("Enter the warehouse ID for this box:");
+                if (!kb.hasNextLine()) return;
+                int warehouseID = Integer.parseInt(kb.nextLine().trim());
+                String error = inputBox(id, typeName.isEmpty() ? ' ' : typeName.charAt(0), weight, warehouseID);
+                System.out.println(error == null ? "Box added successfully." : error);
             } catch (NumberFormatException e) {
-                System.out.println("Please enter a valid integer weight.");
+                System.out.println("Please enter a valid number for the weight and an integer warehouse ID.");
             }
         }
     }
 
-    /**
-     * Reads a file and creates the corresponding objects based on the specified file type. Assigns boxes and trucks to warehouses according to the separator lines in their respective files.
-     * @param file the file containing the data to import
-     * @param fileType the type of data being imported
-     * @throws IOException if an error occurs while reading the file
-     * @throws IllegalArgumentException if the file type or its data is invalid
-     */
-    public void loadFile(File file, String fileType) throws IOException {
-        if (!fileType.equals("boxtype") && !fileType.equals("warehouse") && !fileType.equals("box") && !fileType.equals("truck")) {
-            throw new IllegalArgumentException("Unknown file type: " + fileType);
+    public void loadTypes(File file) throws IOException {
+        for (String[] f : readRecords(file)) {
+            //id, length, width, height
+            throwIfInvalid(inputType(f[0].charAt(0), Integer.parseInt(f[1]), Integer.parseInt(f[2]),
+                    Integer.parseInt(f[3])), f);
         }
-        int warehouseIndex = 0;
-        int separatorCount = 0;
-        //reads the files and for each line calls the method to make an object
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            String line;
-            //sort boxes and trucks into warehouses based on the separator lines
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty()) continue;
-                if (line.equals("-")) {
-                    if (fileType.equals("box") || fileType.equals("truck")) {
-                        warehouseIndex++;
-                        separatorCount++;
-                        if (warehouseIndex >= warehouses.size()) {
-                            throw new IllegalArgumentException("More warehouse groups than available warehouses in " + file.getName());
-                        }
-                        continue;
-                    } else {
-                        throw new IllegalArgumentException("Unexpected warehouse separator in " + file.getName());
-                    }
-                }
-                //parse the line and create the appropriate object (box, truck, warehouse, or boxtype)
-                int firstComma = line.indexOf(",");
-                int secondComma = line.indexOf(",", firstComma + 1);
-                if (fileType.equals("boxtype")) {
-                    int thirdComma = line.indexOf(",", secondComma + 1);
-                    if (firstComma == -1 || secondComma == -1 || thirdComma == -1) {
-                        throw new IllegalArgumentException("Invalid box type record: " + line);
-                    }
-                    int typeLength = Integer.parseInt(line.substring(0, firstComma));
-                    int typeWidth = Integer.parseInt(line.substring(firstComma + 1, secondComma));
-                    int typeHeight = Integer.parseInt(line.substring(secondComma + 1, thirdComma));
-                    String typeName = line.substring(thirdComma + 1);
-                    //typeLength, typeWidth, typeHeight, typeName
-                    inputType(typeLength, typeWidth, typeHeight, typeName);
-                } else if (fileType.equals("box")) {
-                    if (firstComma == -1 || secondComma == -1) {
-                        throw new IllegalArgumentException("Invalid box record: " + line);
-                    }
-                    //boxID, type, boxWeight
-                    String boxID = line.substring(0, firstComma);
-                    String typeName = line.substring(firstComma + 1, secondComma);
-                    int boxWeight = Integer.parseInt(line.substring(secondComma + 1));
-                    if (!inputBox(boxID, typeName, boxWeight)) {
-                        throw new IllegalArgumentException("Invalid box record: " + line);
-                    }
+    }
 
-                    Box box = boxes.get(boxes.size() - 1);
-                    int warehouseID = warehouses.get(warehouseIndex).getWarehouseID();
-                    addBox(box, warehouseID);
-                } else if (fileType.equals("truck")) {
-                    int thirdComma = line.indexOf(",", secondComma + 1);
-                    int fourthComma = line.indexOf(",", thirdComma + 1);
-                    if (firstComma == -1 || secondComma == -1 || thirdComma == -1 || fourthComma == -1) {
-                        throw new IllegalArgumentException("Invalid truck record: " + line);
-                    }
-                    //width,length,height,maxWeight,truckID
-                    int truckWidth = Integer.parseInt(line.substring(0, firstComma));
-                    int truckLength = Integer.parseInt(line.substring(firstComma + 1, secondComma));
-                    int truckHeight = Integer.parseInt(line.substring(secondComma + 1, thirdComma));
-                    int maxWeight = Integer.parseInt(line.substring(thirdComma + 1, fourthComma));
-                    String truckID = line.substring(fourthComma + 1);
-                    if (!inputTruck(truckLength, truckWidth, maxWeight, truckHeight, truckID)) {
-                        throw new IllegalArgumentException("Invalid truck record: " + line);
-                    }
-                    Truck truck = trucks.get(trucks.size() - 1);
-                    int warehouseID = warehouses.get(warehouseIndex).getWarehouseID();
-                    addTruck(truck, warehouseID);
-                } else if (fileType.equals("warehouse")) {
-                    if (firstComma == -1 || secondComma == -1) {
-                        throw new IllegalArgumentException("Invalid warehouse record: " + line);
-                    }
-                    //width,length,warehouseID
-                    int warehouseWidth = Integer.parseInt(line.substring(0, firstComma));
-                    int warehouseLength = Integer.parseInt(line.substring(firstComma + 1, secondComma));
-                    int warehouseID = Integer.parseInt(line.substring(secondComma + 1));
-                    if (!inputWarehouse(warehouseLength, warehouseWidth, warehouseID)) {
-                        throw new IllegalArgumentException("Invalid warehouse record: " + line);
-                    }
-                }
+    public void loadData(File file) throws IOException {
+        for (String[] f : readRecords(file)) {
+            String error = null;
+            if (f[0].equals("WAREHOUSE")) {
+                //id, length, width
+                error = inputWarehouse(Integer.parseInt(f[1]), Integer.parseInt(f[2]), Integer.parseInt(f[3]));
+            } else if (f[0].equals("TRUCK")) {
+                //truckID, warehouseID, length, width, height, maxWeight
+                error = inputTruck(f[1], Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]),
+                        Integer.parseInt(f[5]), Double.parseDouble(f[6]));
+            } else if (f[0].equals("BOX")) {
+                //boxID, type, boxWeight, warehouseID
+                error = inputBox(f[1], f[2].charAt(0), Double.parseDouble(f[3]), Integer.parseInt(f[4]));
+            } else if (f[0].equals("LOAD")) {
+                //boxID, type, boxWeight, truckID, x, y
+                error = inputLoadedBox(f[1], f[2].charAt(0), Double.parseDouble(f[3]), f[4],
+                        Integer.parseInt(f[5]), Integer.parseInt(f[6]));
+            }
+            throwIfInvalid(error, f);
+        }
+        warehouses.sort(Comparator.comparingInt(Warehouse::getId));
+    }
+
+    private static List<String[]> readRecords(File file) throws IOException {
+        List<String[]> records = new ArrayList<>();
+        for (String line : Files.readAllLines(file.toPath())) {
+            line = line.strip();
+            if (!line.isEmpty() && !line.startsWith("#")) {
+                records.add(line.split("\\s+"));
             }
         }
-        if (fileType.equals("box") || fileType.equals("truck")) {
-            if (separatorCount != warehouses.size() - 1) {
-                throw new IllegalArgumentException(
-                    "The number of warehouse groups in " + file.getName()
-                    + " does not match the number of warehouses."
-                );
-            }
+        return records;
+    }
+
+    private static void throwIfInvalid(String error, String[] record) {
+        if (error != null) {
+            throw new IllegalArgumentException(error + " Record: " + String.join(" ", record));
         }
     }
 
     /**
-     * Creates a new BoxType using the specified dimensions and name, then stores it in the system's collection of box types.
+     * Creates a new BoxType using the specified dimensions and identifier, then stores it in the system's collection of box types.
+     * @param typeId the single-character identifier of the box type
      * @param typeLength the length of the box type
      * @param typeWidth the width of the box type
      * @param typeHeight the height of the box type
-     * @param typeName the name of the box type
+     * @return null if the type was created, otherwise the reason it was rejected
      */
-    public void inputType(int typeLength, int typeWidth, int typeHeight, String typeName) {
-        BoxType type = new BoxType(typeLength, typeWidth, typeHeight);
-        types.put(typeName.trim(), type);
-    }
-
-    /**
-     * Finds a box type using its name. If the name represents dimensions in the format length x width x height, a new BoxType is created and stored in the system.
-     * @param name the name or dimension-based identifier of the box type
-     * @return the matching BoxType, or null if the type cannot be resolved
-     */
-    public BoxType resolveBoxType(String name) {
-        name = name.trim();
-        if (types.containsKey(name)) 
-            return types.get(name);
-        if (!name.matches("[0-9]+[xX][0-9]+[xX][0-9]+")) 
-            return null;
-        String[] parts = name.split("[xX]");
-        try {
-            int length = Integer.parseInt(parts[0]);
-            int width = Integer.parseInt(parts[1]);
-            int height = Integer.parseInt(parts[2]);
-            if (length <= 0 || width <= 0 || height <= 0) return null;
-            inputType(length, width, height, name);
-            return types.get(name);
-        } catch (NumberFormatException e) {
-            return null;
+    public String inputType(char typeId, int typeLength, int typeWidth, int typeHeight) {
+        if (Character.isWhitespace(typeId) || typeLength <= 0 || typeWidth <= 0 || typeHeight <= 0) {
+            return "Invalid box type ID or dimensions.";
         }
+        if (types.containsKey(typeId)) {
+            return "Duplicate box type: " + typeId;
+        }
+        types.put(typeId, new BoxType(typeId, typeLength, typeWidth, typeHeight));
+        return null;
     }
 
     /**
      * Creates a warehouse with the specified dimensions and ID, then adds it to the system if its dimensions are valid and its ID is not already in use.
+     * @param warehouseID the unique identifier of the warehouse
      * @param warehouseLength the length of the warehouse
      * @param warehouseWidth the width of the warehouse
-     * @param warehouseID the unique identifier of the warehouse
-     * @return true if the warehouse was successfully created, false otherwise
+     * @return null if the warehouse was created, otherwise the reason it was rejected
      */
-    public boolean inputWarehouse(int warehouseLength, int warehouseWidth, int warehouseID) {
+    public String inputWarehouse(int warehouseID, int warehouseLength, int warehouseWidth) {
         if (warehouseLength <= 0 || warehouseWidth <= 0) {
-            System.out.println("Invalid warehouse dimensions.");
-            return false;
+            return "Invalid warehouse dimensions.";
         }
-
-        for (Warehouse existing : warehouses) {
-            if (existing.getWarehouseID() == warehouseID) {
-                System.out.println("Duplicate warehouse ID: " + warehouseID);
-                return false;
-            }
+        if (getWarehouse(warehouseID) != null) {
+            return "Duplicate warehouse ID: " + warehouseID;
         }
-
-        Warehouse warehouse = new Warehouse(warehouseLength, warehouseWidth, warehouseID);
-        warehouses.add(warehouse);
-        return true;
-        
+        warehouses.add(new Warehouse(warehouseID, warehouseLength, warehouseWidth));
+        return null;
     }
 
     /**
-     * Creates a box using the specified ID, type, and weight.
-     * Rejects boxes with invalid information, duplicate IDs, or unknown box types. 
-     * Updates the corresponding box type count.
+     * Creates a box using the specified ID, type, and weight and stores it in the specified warehouse.
+     * Rejects boxes with invalid information, duplicate IDs, unknown box types, or no room in the warehouse.
      * @param boxID the unique identifier of the box
-     * @param typeName the name of the box type
+     * @param typeId the identifier of the box type
      * @param boxWeight the weight of the box
-     * @return true if the box was successfully created, false otherwise
+     * @param warehouseID the ID of the destination warehouse
+     * @return null if the box was successfully stored, otherwise the reason it was rejected
      */
-    public boolean inputBox(String boxID, String typeName, int boxWeight) {
+    public String inputBox(String boxID, char typeId, double boxWeight, int warehouseID) {
         boxID = boxID.trim();
         if (boxID.isEmpty() || boxWeight <= 0) {
-            System.out.println("Invalid ID or weight: " + boxID);
-            return false;
+            return "Invalid ID or weight: " + boxID;
         }
-        for (Box existing : boxes) {
-            if (existing.getBoxID().equals(boxID)) {
-                System.out.println("Duplicate box ID: " + boxID);
-                return false;
-            }
+        if (findBoxOwner(boxID) != null) {
+            return "Duplicate box ID: " + boxID;
         }
-        BoxType type = resolveBoxType(typeName);
+        BoxType type = types.get(typeId);
         if (type == null) {
-            System.out.println("Skipped " + boxID + ": unknown type " + typeName);
-            return false;
+            return "Unknown box type: " + typeId;
         }
-        Box box = new Box(boxID, type, boxWeight);
-        boxes.add(box);
-        type.incrementTypeCount();
-        return true;
+        Warehouse warehouse = getWarehouse(warehouseID);
+        if (warehouse == null) {
+            return "Warehouse not found: " + warehouseID;
+        }
+        return warehouse.addBox(new Box(type, boxID, boxWeight)) ? null : "No room in the warehouse.";
+    }
+
+    public String inputLoadedBox(String boxID, char typeId, double boxWeight, String truckID, int x, int y) {
+        boxID = boxID.trim();
+        if (boxID.isEmpty() || boxWeight <= 0) {
+            return "Invalid ID or weight: " + boxID;
+        }
+        if (findBoxOwner(boxID) != null) {
+            return "Duplicate box ID: " + boxID;
+        }
+        BoxType type = types.get(typeId);
+        if (type == null) {
+            return "Unknown box type: " + typeId;
+        }
+        Truck truck = findTruck(truckID);
+        if (truck == null) {
+            return "Truck not found: " + truckID;
+        }
+        return truck.addBox(new Box(type, boxID, boxWeight), x, y) ? null : "Box does not fit on truck " + truckID + ".";
     }
 
     /**
-     * Creates a truck with the specified dimensions, weight capacity, and ID.
+     * Creates a truck with the specified dimensions, weight capacity, and ID and assigns it to a warehouse.
      * Rejects trucks with invalid information or duplicate IDs.
+     * @param truckID the unique identifier of the truck
+     * @param warehouseID the ID of the warehouse the truck belongs to
      * @param truckLength the length of the truck
      * @param truckWidth the width of the truck
-     * @param maxWeight the maximum weight capacity of the truck
      * @param truckHeight the height of the truck
-     * @param truckID the unique identifier of the truck
-     * @return true if the truck was successfully created, false otherwise
+     * @param maxWeight the maximum weight capacity of the truck
+     * @return null if the truck was successfully created, otherwise the reason it was rejected
      */
-    public boolean inputTruck(int truckLength, int truckWidth, int maxWeight, int truckHeight, String truckID) {
-        //creates a new truck with the given attributes and adds it to the list of trucks
+    public String inputTruck(String truckID, int warehouseID, int truckLength, int truckWidth, int truckHeight,
+                             double maxWeight) {
         truckID = truckID.trim();
         if (truckID.isEmpty() || truckLength <= 0 || truckWidth <= 0
                 || truckHeight <= 0 || maxWeight <= 0) {
-            System.out.println("Invalid truck ID, dimensions, or maximum weight.");
-            return false;
+            return "Invalid truck ID, dimensions, or maximum weight.";
         }
-        for (Truck existing : trucks) {
-            if (existing.getTruckID().equals(truckID)) {
-                System.out.println("Duplicate truck ID: " + truckID);
-                return false;
-            }
+        if (findTruck(truckID) != null) {
+            return "Duplicate truck ID: " + truckID;
         }
-        Truck truck = new Truck(truckLength, truckWidth, maxWeight, truckHeight, truckID);
-        trucks.add(truck);
-        return true;
-    }
-    
-    public ArrayList<Box> getBoxes() {
-        return this.boxes;
-    }
-
-    public ArrayList<Truck> getTrucks() {
-        return this.trucks;
+        Warehouse warehouse = getWarehouse(warehouseID);
+        if (warehouse == null) {
+            return "Warehouse not found: " + warehouseID;
+        }
+        warehouse.addTruck(new Truck(truckID, truckLength, truckWidth, truckHeight, maxWeight));
+        return null;
     }
 
     public ArrayList<Warehouse> getWarehouses() {
         return this.warehouses;
     }
 
-    public HashMap<String, BoxType> getTypes() {
+    public HashMap<Character, BoxType> getTypes() {
         return this.types;
     }
 
-    /**
-     * Assigns an existing box in the receiving system to the warehouse with the specified ID. 
-     * Prevents boxes from being assigned to multiple warehouses.
-     * @param box the box to assign
-     * @param warehouseID the ID of the destination warehouse
-     */
-    public void addBox(Box box, int warehouseID) {
-        //check if the box exists
-        if (!boxes.contains(box)) {
-            System.out.println("This box does not belong to this Receiving System.");
-            return;
-        }
-
-        //check whether the box is already assigned
+    public Warehouse getWarehouse(int id) {
         for (Warehouse warehouse : warehouses) {
-            if (warehouse.boxes.contains(box)) {
-                System.out.println("This box has already been assigned to a warehouse.");
-                return;
+            if (warehouse.getId() == id) {
+                return warehouse;
             }
         }
+        return null;
+    }
 
-        //find the warehouse with the given ID and add the box to it
+    public Truck findTruck(String id) {
         for (Warehouse warehouse : warehouses) {
-            if (warehouse.getWarehouseID() == warehouseID) {
-                warehouse.boxes.add(box);
-                return;
+            Truck truck = warehouse.findTruck(id);
+            if (truck != null) {
+                return truck;
             }
         }
+        return null;
+    }
 
-        System.out.println("Warehouse not found: " + warehouseID);
+    public Warehouse findBoxOwner(String boxID) {
+        for (Warehouse warehouse : warehouses) {
+            if (warehouse.findBox(boxID) != null) {
+                return warehouse;
+            }
+            for (Truck truck : warehouse.getTrucks()) {
+                if (truck.findBox(boxID) != null) {
+                    return truck;
+                }
+            }
+        }
+        return null;
     }
 
     /**
-     * Assigns an existing truck in the receiving system to the warehouse with the specified ID. 
-     * Prevents trucks from being assigned tomultiple warehouses.
-     * @param truck the truck to assign
-     * @param warehouseID the ID of the destination warehouse
+     * Removes a box from whichever warehouse or truck holds it.
+     * @param boxID the ID of the box to remove
+     * @return null if the box was removed, otherwise the reason it was not
      */
-    public void addTruck(Truck truck, int warehouseID) {
-        //check if the truck exists
-        if (!trucks.contains(truck)) {
-            System.out.println("This truck does not belong to this Receiving System.");
-            return;
+    public String removeBox(String boxID) {
+        Warehouse owner = findBoxOwner(boxID);
+        if (owner == null) {
+            return "Box " + boxID + " not found.";
         }
-
-        //check whether the truck is already assigned
-        for (Warehouse warehouse : warehouses) {
-            if (warehouse.trucks.contains(truck)) {
-                System.out.println("This truck has already been assigned to a warehouse.");
-                return;
-            }
-        }
-
-        //find the warehouse with the given ID and add the truck to it
-        for (Warehouse warehouse : warehouses) {
-            if (warehouse.getWarehouseID() == warehouseID) {
-                warehouse.trucks.add(truck);
-                return;
-            }
-        }
-
-        System.out.println("Warehouse not found: " + warehouseID);
-    }
-
-    /**
-     * Removes a box from the receiving system and its assigned warehouse.
-     * If the box is currently assigned to a truck, it is also removed from that truck. 
-     * Updates the corresponding box type count.
-     * @param box the box to remove
-     */
-    public void removeBox(Box box) {
-        //find the warehouse that contains the box and remove it from the warehouse
-        for (Warehouse warehouse : warehouses) {
-            if (warehouse.boxes.contains(box)) {
-                warehouse.boxes.remove(box);
-            }
-        }
-        //remove from list
-        if (boxes.remove(box)) {
-            if (box.getInTruck() != null) box.getInTruck().removeBox(box);
-            box.getType().decrementTypeCount();
-        }
+        owner.removeBox(owner.findBox(boxID));
+        return null;
     }
 
     /**
      * Removes a truck from the receiving system and its assigned warehouse.
      * A truck cannot be removed while it still contains boxes.
      *
-     * @param truck the truck to remove
+     * @param truckID the ID of the truck to remove
+     * @return null if the truck was removed, otherwise the reason it was not
      */
-    public void removeTruck(Truck truck) {
-        if (!trucks.contains(truck)) {
-            System.out.println("This truck does not belong to this Receiving System.");
-            return;
-        }
-        if (!truck.getBoxes().isEmpty()) {
-            System.out.println("Unload the truck first.");
-            return;
-        }
-        //find the warehouse that contains the truck and remove it from the warehouse
+    public String removeTruck(String truckID) {
         for (Warehouse warehouse : warehouses) {
-            if (warehouse.trucks.contains(truck)) {
-                warehouse.trucks.remove(truck);
+            Truck truck = warehouse.findTruck(truckID);
+            if (truck != null) {
+                if (!truck.getBoxes().isEmpty()) {
+                    return "Unload the truck first.";
+                }
+                warehouse.removeTruck(truck);
+                return null;
             }
         }
-        //remove from list
-        trucks.remove(truck);
+        return "Truck " + truckID + " not found.";
     }
 }

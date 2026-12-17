@@ -30,7 +30,7 @@ import javax.swing.Timer;
 /**
  * The main Swing panel: a zoomable / pannable canvas that draws the scene
  * via {@link DisplaySystem}, plus an overlay menu for adding, moving, and
- * removing boxes and trucks.
+ * removing boxes and trucks and running the box placement.
  *
  * Keyboard controls: WASD or arrow keys pan, I / O zoom in / out,
  * Shift speeds up panning.
@@ -94,7 +94,7 @@ public class ViewPanel extends JPanel {
     public void refreshWarehouseCombo() {
         addBoxWarehouse.removeAllItems();
         addTruckWarehouse.removeAllItems();
-        for (Warehouse w : display.getPlacement().getWarehouses()) {
+        for (Warehouse w : display.getReceiving().getWarehouses()) {
             addBoxWarehouse.addItem(w.getId());
             addTruckWarehouse.addItem(w.getId());
         }
@@ -103,7 +103,7 @@ public class ViewPanel extends JPanel {
     /** Refreshes the box type dropdown with the current box type list. */
     public void refreshBoxTypeCombo() {
         addBoxType.removeAllItems();
-        for (BoxType t : display.getPlacement().getBoxTypes()) addBoxType.addItem(t.id());
+        display.getReceiving().getTypes().keySet().stream().sorted().forEach(addBoxType::addItem);
     }
 
     private static <T extends JComponent> T flat(T c) {
@@ -232,12 +232,15 @@ public class ViewPanel extends JPanel {
         moveBtn.addActionListener(e -> submitMoveBox());
         JButton removeBtn = button("Remove");
         removeBtn.addActionListener(e -> submitRemove());
+        JButton placeBtn = button("Place Boxes");
+        placeBtn.addActionListener(e -> submitPlace());
 
         JPanel panel = column(
                 header,
                 label("ADD", true), row("Entity", addEntityCombo), boxFields, truckFields, addBtn,
                 label("MOVE BOX", true), row("Box ID", moveBoxId), row("To", moveDestType), row("ID", moveDestId), moveBtn,
                 label("REMOVE", true), row("Entity", removeEntityCombo), row("ID", removeId), removeBtn,
+                label("PLACE", true), placeBtn,
                 statusLabel);
         panel.setOpaque(true);
         panel.setBackground(MENU_COLOR);
@@ -267,8 +270,8 @@ public class ViewPanel extends JPanel {
                 return;
             }
             try {
-                String err = display.getPlacement().addTruck(
-                        wId, id, Integer.parseInt(l), Integer.parseInt(w), Integer.parseInt(h), Double.parseDouble(wt));
+                String err = display.getReceiving().inputTruck(
+                        id, wId, Integer.parseInt(l), Integer.parseInt(w), Integer.parseInt(h), Double.parseDouble(wt));
                 report(err, "Truck added.");
                 if (err == null) {
                     addTruckId.setText(""); addTruckLength.setText(""); addTruckWidth.setText("");
@@ -288,7 +291,7 @@ public class ViewPanel extends JPanel {
             return;
         }
         try {
-            String err = display.getPlacement().addBox(wId, id, tId, Double.parseDouble(wt));
+            String err = display.getReceiving().inputBox(id, tId, Double.parseDouble(wt), wId);
             report(err, "Box added.");
             if (err == null) {
                 addBoxId.setText(""); addBoxWeight.setText("");
@@ -330,12 +333,18 @@ public class ViewPanel extends JPanel {
             return;
         }
         boolean isTruck = "Truck".equals(removeEntityCombo.getSelectedItem());
-        String err = isTruck ? display.getPlacement().removeTruck(id) : display.getPlacement().removeBox(id);
+        String err = isTruck ? display.getReceiving().removeTruck(id) : display.getReceiving().removeBox(id);
         report(err, isTruck ? "Truck removed." : "Box removed.");
         if (err == null) {
             removeId.setText("");
             display.refresh();
         }
+    }
+
+    private void submitPlace() {
+        display.getPlacement().placeBoxes();
+        report(null, "Placed. " + display.getPlacement().getUnplaceableCount() + " box(es) unplaceable.");
+        display.refresh();
     }
 
     private void handleClick(int x, int y) {

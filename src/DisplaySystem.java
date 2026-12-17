@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import javax.swing.JFrame;
 /**
- * Renders the current state of the {@link PlacementSystem} in one of three
+ * Renders the current state of the warehouses held by the {@link ReceivingSystem} in one of three
  * modes: a summary view of all warehouses, a single warehouse view, or a
  * single truck view. Handles hit-testing for mouse clicks, hover tooltips,
  * and keeps the {@link ViewPanel} synchronized with the model.
@@ -44,6 +44,7 @@ public class DisplaySystem {
     };
     private static final DecimalFormat NUMBER = new DecimalFormat("0.##");
 
+    private final ReceivingSystem receiving;
     private final PlacementSystem placement;
     private final Map<Character, Color> boxColors = new HashMap<>();
     private final List<Hit> hits = new ArrayList<>();
@@ -53,11 +54,13 @@ public class DisplaySystem {
     private ViewPanel viewPanel;
     private double zoom = 1;
 
-    public DisplaySystem(PlacementSystem placement) {
+    public DisplaySystem(ReceivingSystem receiving, PlacementSystem placement) {
+        this.receiving = receiving;
         this.placement = placement;
-        rebuildBoxColors(placement.getBoxTypes());
+        rebuildBoxColors(receiving.getTypes());
     }
 
+    public ReceivingSystem getReceiving() { return receiving; }
     public PlacementSystem getPlacement() { return placement; }
 
     public void start() {
@@ -77,28 +80,27 @@ public class DisplaySystem {
         return viewPanel;
     }
 
-    public void setWarehouses(List<Warehouse> warehouses) {
-        placement.setWarehouses(warehouses);
+    public void reload() {
+        rebuildBoxColors(receiving.getTypes());
         selectedWarehouse = null;
         selectedTruck = null;
         mode = Mode.SUMMARY;
-        if (viewPanel != null) viewPanel.refreshWarehouseCombo();
+        if (viewPanel != null) {
+            viewPanel.refreshWarehouseCombo();
+            viewPanel.refreshBoxTypeCombo();
+        }
         refresh();
     }
 
-    public void setBoxTypes(List<BoxType> types) {
-        placement.setBoxTypes(types);
-        rebuildBoxColors(types);
-        if (viewPanel != null) viewPanel.refreshBoxTypeCombo();
-    }
-
-    private void rebuildBoxColors(List<BoxType> types) {
+    private void rebuildBoxColors(Map<Character, BoxType> types) {
         boxColors.clear();
-        for (int i = 0; i < types.size(); i++) {
+        int i = 0;
+        for (char typeId : types.keySet().stream().sorted().toList()) {
             Color c = i < BOX_PALETTE.length
                     ? BOX_PALETTE[i]
                     : Color.getHSBColor(((i - BOX_PALETTE.length) * 0.15f) % 1f, 0.7f, 0.9f);
-            boxColors.put(types.get(i).id(), c);
+            boxColors.put(typeId, c);
+            i++;
         }
     }
 
@@ -117,13 +119,13 @@ public class DisplaySystem {
     }
 
     public void displayWarehouse(int warehouseId) {
-        selectedWarehouse = placement.findWarehouse(warehouseId);
+        selectedWarehouse = receiving.getWarehouse(warehouseId);
         mode = Mode.WAREHOUSE;
         refresh();
     }
 
     public void displayTruck(String truckId) {
-        selectedTruck = placement.findTruck(truckId);
+        selectedTruck = receiving.findTruck(truckId);
         mode = Mode.TRUCK;
         refresh();
     }
@@ -190,7 +192,7 @@ public class DisplaySystem {
     }
 
     private void drawSummary(Graphics2D g2, int panelWidth, int panelHeight, double panX, double panY) {
-        List<Warehouse> warehouses = placement.getWarehouses();
+        List<Warehouse> warehouses = receiving.getWarehouses();
         List<TruckLayout> layouts = new ArrayList<>();
         double totalHeight = 0;
         double maxWhLen = 0;

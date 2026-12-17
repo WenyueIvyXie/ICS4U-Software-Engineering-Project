@@ -1,93 +1,110 @@
-import java.util.Collections;
-import java.util.List;
-/**
- * High-level service coordinating all warehouses, box types and trucks.
- * Provides lookup, add, remove, and move operations used by the UI.
- */
+/*
+Placement System for Warehouses
+Ethan Oh, Baron Yuan
+December 15, 2026
+Greedy-based heuristic considered by box density and floor area
+*/
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+
 public class PlacementSystem {
-    private List<Warehouse> warehouses;
-    private List<BoxType> boxTypes;
+    private ArrayList<Warehouse> warehouses;
+    private HashMap<Box, Truck> forcedBoxes;
+    private HashSet<Box> unplaceable;
+    private ReceivingSystem receiving;
 
-    public PlacementSystem(List<Warehouse> warehouses, List<BoxType> boxTypes) {
-        this.warehouses = warehouses;
-        this.boxTypes = boxTypes;
+    public PlacementSystem(ReceivingSystem receiving) {
+        this.receiving = receiving;
+        this.warehouses = receiving.getWarehouses();
+        this.forcedBoxes = new HashMap<>();
+        this.unplaceable = new HashSet<>();
     }
 
-    public List<Warehouse> getWarehouses() {
-        return Collections.unmodifiableList(warehouses);
-    }
-
-    public List<BoxType> getBoxTypes() {
-        return Collections.unmodifiableList(boxTypes);
-    }
-
-    public void setWarehouses(List<Warehouse> warehouses) {
-        this.warehouses = warehouses;
-    }
-
-    public void setBoxTypes(List<BoxType> boxTypes) {
-        this.boxTypes = boxTypes;
-    }
-
-    public String addBox(int warehouseId, String boxId, char typeId, double weight) {
-        if (findOwner(boxId) != null) return "Box ID already exists.";
-        Warehouse w = findWarehouse(warehouseId);
-        if (w == null) return "Warehouse " + warehouseId + " not found.";
-        BoxType type = findBoxType(typeId);
-        if (type == null) return "Box type " + typeId + " not found.";
-        if (!w.addBox(new Box(type, boxId, weight))) return "No room in the warehouse.";
-        return null;
-    }
-
-    public String addTruck(int warehouseId, String truckId, int length, int width, int height, double maxWeight) {
-        if (findTruck(truckId) != null) return "Truck ID already exists.";
-        Warehouse w = findWarehouse(warehouseId);
-        if (w == null) return "Warehouse " + warehouseId + " not found.";
-        Truck truck = new Truck(truckId, length, width, height, maxWeight);
-        w.addTruck(truck);
-        return null;
-    }
-
-    public String removeBox(String boxId) {
-        for (Warehouse w : warehouses) {
-            Box box = w.findBox(boxId);
-            if (box != null) {
-                w.removeBox(box);
-                return null;
+    public void placeBoxes() {
+        unplaceable.clear();
+        ArrayList<Box> forcedList = new ArrayList<>(forcedBoxes.keySet());
+        forcedList.sort((b1, b2) -> Integer.compare(b2.getWidth()*b2.getLength(), b1.getWidth()*b1.getLength()));
+        for (Warehouse warehouse : warehouses) {
+            //First check what boxes must be placed in certain trucks
+            for (Box b : forcedList) {
+                if (warehouse.getBoxes().contains(b)) {
+                    Truck forcedTruck = forcedBoxes.get(b);
+                    if (forcedTruck.canFit(b)) {
+                        placeBox(warehouse, forcedTruck, b);
+                    }
+                    else {
+                        unplaceable.add(b);
+                    }
+                }
             }
-            for (Truck t : w.getTrucks()) {
-                Box tBox = t.findBox(boxId);
-                if (tBox != null) {
-                    t.removeBox(tBox);
-                    return null;
+            //now place other boxes in a greedy algorithm
+            ArrayList<Box> toAdd = new ArrayList<>(warehouse.getBoxes());
+            //Sort by biggest floor area taken up first; place biggest boxes first
+            toAdd.sort((b1, b2) -> Integer.compare(b2.getWidth()*b2.getLength(), b1.getWidth()*b1.getLength()));
+            for (Box b : toAdd) {
+                //dont consider unshippable boxes
+                if (!b.getShippable()) {
+                    unplaceable.add(b);
+                    continue;
+                }
+                if (unplaceable.contains(b)) {continue;}
+                //find best truck based on which truck's available density is closest to the box's
+                Truck bestTruck = null;
+                double bestDifferential = 1000000;
+                for (Truck t : warehouse.getTrucks()) {
+                    if (t.canFit(b)) {
+                        double curDiff = getBoxDensity(b) - getTargetDensity(t);
+                        //note target density includes all free  space including a random 1x1, so true target is lower
+                        //thus weight boxes under the density better (skew it to be lower)
+                        if (curDiff <= 0) {
+                            curDiff = curDiff*(-0.8);
+                        }
+                        if (curDiff < bestDifferential) {
+                            bestDifferential = curDiff;
+                            bestTruck = t;
+                        }
+                    }
+                }
+                if (bestTruck == null) { //doesnt fit in any truck
+                    unplaceable.add(b);
+                }
+                else {
+                    placeBox(warehouse, bestTruck, b);
                 }
             }
         }
-        return "Box " + boxId + " not found.";
     }
 
-    public String removeTruck(String truckId) {
-        for (Warehouse w : warehouses) {
-            Truck truck = w.findTruck(truckId);
-            if (truck != null) {
-                w.removeTruck(truck);
-                return null;
-            }
+    //place at first valid position found, which is at the back of the truck (work back forward)
+    public void placeBox(Warehouse warehouse, Truck truck, Box box) {
+        if (truck.addBox(box)) {
+            warehouse.removeBox(box);
         }
-        return "Truck " + truckId + " not found.";
+        else {
+            unplaceable.add(box);
+        }
     }
 
+    public void forceBox(Truck truck, Box box) {
+        forcedBoxes.put(box, truck);
+    }
+
+    public int getUnplaceableCount() {
+        return unplaceable.size();
+    }
 
     public String moveBoxToWarehouse(String boxId, int warehouseId) {
-        return move(boxId, findWarehouse(warehouseId), "Warehouse " + warehouseId + " not found.");
+        return move(boxId, receiving.getWarehouse(warehouseId), "Warehouse " + warehouseId + " not found.");
     }
 
     public String moveBoxToTruck(String boxId, String truckId) {
-        return move(boxId, findTruck(truckId), "Truck " + truckId + " not found.");
+        return move(boxId, receiving.findTruck(truckId), "Truck " + truckId + " not found.");
     }
 
     private String move(String boxId, Warehouse dest, String missingMsg) {
-        Warehouse src = findOwner(boxId);
+        Warehouse src = receiving.findBoxOwner(boxId);
         if (src == null) return "Box " + boxId + " not found.";
         if (dest == null) return missingMsg;
         Box box = src.findBox(boxId);
@@ -99,29 +116,14 @@ public class PlacementSystem {
         return null;
     }
 
-    private BoxType findBoxType(char id) {
-        for (BoxType t : boxTypes) if (t.id() == id) return t;
-        return null;
-    }
-
-    public Warehouse findWarehouse(int id) {
-        for (Warehouse w : warehouses) if (w.getId() == id) return w;
-        return null;
-    }
-
-    public Truck findTruck(String id) {
-        for (Warehouse w : warehouses) {
-            Truck t = w.findTruck(id);
-            if (t != null) return t;
+    private double getTargetDensity(Truck t) {
+        int remainingSpace = t.getWidth()*t.getLength();
+        for (Box b : t.getBoxes()) {
+            remainingSpace -= b.getLength()*b.getWidth();
         }
-        return null;
+        return (t.getMaxWeight() - t.getTotalWeight()) / remainingSpace;
     }
-
-    private Warehouse findOwner(String boxId) {
-        for (Warehouse w : warehouses) {
-            if (w.findBox(boxId) != null) return w;
-            for (Truck t : w.getTrucks()) if (t.findBox(boxId) != null) return w;
-        }
-        return null;
+    private double getBoxDensity(Box b) {
+        return ((double) b.getWeight()) / ((b.getLength())*(b.getWidth()));
     }
 }
