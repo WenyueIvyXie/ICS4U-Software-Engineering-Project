@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Scanner;
 
 /**
  * Manages the receiving of boxes and trucks into warehouses.
@@ -14,68 +13,6 @@ import java.util.Scanner;
 public class ReceivingSystem {
     private final ArrayList<Warehouse> warehouses = new ArrayList<>();
     private final HashMap<Character, BoxType> types = new HashMap<>();
-    private boolean loaded = false;
-
-    /**
-     * Runs the receiving system menu. Loads the required data files when the system is first accessed and allows the user to input custom boxes or return to the main menu.
-     * @param kb the Scanner used to receive user input
-     */
-    public void runMenu(Scanner kb) {
-        if (!loaded) {
-            // Read into a temporary system so a failed import can be retried.
-            ReceivingSystem data = new ReceivingSystem();
-            try {
-                System.out.println("Enter file name for box types:");
-                if (!kb.hasNextLine()) return;
-                data.loadTypes(new File(kb.nextLine().trim()));
-                System.out.println("Enter file name for warehouses, trucks and boxes:");
-                if (!kb.hasNextLine()) return;
-                data.loadData(new File(kb.nextLine().trim()));
-            } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException e) {
-                System.out.println("Import failed: " + e.getMessage());
-                return;
-            }
-            types.putAll(data.types);
-            warehouses.addAll(data.warehouses);
-            loaded = true;
-            int boxCount = 0, truckCount = 0;
-            for (Warehouse warehouse : warehouses) {
-                boxCount += warehouse.getBoxes().size();
-                truckCount += warehouse.getTrucks().size();
-                for (Truck truck : warehouse.getTrucks()) boxCount += truck.getBoxes().size();
-            }
-            System.out.println("Loaded " + boxCount + " boxes, " + truckCount
-                    + " trucks, " + warehouses.size() + " warehouses.");
-        }
-        while (true) {
-            System.out.println("Would you like to input custom boxes? (y/n)");
-            if (!kb.hasNextLine()) return;
-            String choice = kb.nextLine().trim();
-            if (choice.equalsIgnoreCase("n")) {
-                System.out.println("Returning to main menu...");
-                return;
-            }
-            if (!choice.equalsIgnoreCase("y")) continue;
-            System.out.println("Enter box ID:");
-            if (!kb.hasNextLine()) return;
-            String id = kb.nextLine().trim();
-            System.out.println("Enter box type:");
-            if (!kb.hasNextLine()) return;
-            String typeName = kb.nextLine().trim();
-            System.out.println("Enter box weight:");
-            if (!kb.hasNextLine()) return;
-            try {
-                double weight = Double.parseDouble(kb.nextLine().trim());
-                System.out.println("Enter the warehouse ID for this box:");
-                if (!kb.hasNextLine()) return;
-                int warehouseID = Integer.parseInt(kb.nextLine().trim());
-                String error = inputBox(id, typeName.isEmpty() ? ' ' : typeName.charAt(0), weight, warehouseID);
-                System.out.println(error == null ? "Box added successfully." : error);
-            } catch (NumberFormatException e) {
-                System.out.println("Please enter a valid number for the weight and an integer warehouse ID.");
-            }
-        }
-    }
 
     public void loadTypes(File file) throws IOException {
         for (String[] f : readRecords(file)) {

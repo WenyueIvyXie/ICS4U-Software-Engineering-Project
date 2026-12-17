@@ -95,18 +95,6 @@ public class DisplaySystem {
         return viewPanel;
     }
 
-    public void reload() {
-        rebuildBoxColors(receiving.getTypes());
-        selectedWarehouse = null;
-        selectedTruck = null;
-        mode = Mode.SUMMARY;
-        if (viewPanel != null) {
-            viewPanel.refreshWarehouseCombo();
-            viewPanel.refreshBoxTypeCombo();
-        }
-        refresh();
-    }
-
     private void rebuildBoxColors(Map<Character, BoxType> types) {
         boxColors.clear();
         int i = 0;
