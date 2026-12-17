@@ -23,6 +23,14 @@ public class DisplaySystem {
     private record Hit(Rectangle2D bounds, Object item, Warehouse owner) {}
     private record Placement(Truck truck, double x, double y) {}
     private record TruckLayout(List<Placement> placements, double width, double height) {}
+
+    /**
+     * A model-to-screen transform: scale factor plus translation offsets.
+     *
+     * @param scale the pixels-per-model-unit scale
+     * @param offsetX the screen-space x offset for model x = 0
+     * @param offsetY the screen-space y offset for model y = 0
+     */
     private record Viewport(double scale, double offsetX, double offsetY) {
         Rectangle2D rect(double x, double y, double width, double height) {
             return new Rectangle2D.Double(offsetX + x * scale, offsetY + y * scale, width * scale, height * scale);
@@ -54,6 +62,13 @@ public class DisplaySystem {
     private ViewPanel viewPanel;
     private double zoom = 1;
 
+    /**
+     * Creates a display system bound to the given receiving and placement
+     * systems. Assigns colours to each known box type.
+     *
+     * @param receiving the receiving system providing the model data
+     * @param placement the placement system used for movement operations
+     */
     public DisplaySystem(ReceivingSystem receiving, PlacementSystem placement) {
         this.receiving = receiving;
         this.placement = placement;
@@ -191,6 +206,10 @@ public class DisplaySystem {
         }
     }
 
+    /**
+     * Draws the summary view: every warehouse stacked vertically with its
+     * trucks laid out beside it.
+     */
     private void drawSummary(Graphics2D g2, int panelWidth, int panelHeight, double panX, double panY) {
         List<Warehouse> warehouses = receiving.getWarehouses();
         List<TruckLayout> layouts = new ArrayList<>();
@@ -257,6 +276,19 @@ public class DisplaySystem {
         return new TruckLayout(placements, totalW, totalH);
     }
 
+    /**
+     * Builds a viewport that fits the given model dimensions into the panel
+     * with {@link #PADDING} on all sides, scaled by the current {@link #zoom}
+     * and translated by the given pan offsets.
+     *
+     * @param panelWidth panel width in pixels
+     * @param panelHeight panel height in pixels
+     * @param panX pan offset in pixels
+     * @param panY pan offset in pixels
+     * @param modelWidth model-space width to fit
+     * @param modelHeight model-space height to fit
+     * @return the computed viewport
+     */
     private Viewport createViewport(int panelWidth, int panelHeight, double panX, double panY,
                                     double modelWidth, double modelHeight) {
         double scale = Math.min((panelWidth - 2 * PADDING) / modelWidth,

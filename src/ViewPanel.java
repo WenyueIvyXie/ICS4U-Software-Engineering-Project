@@ -34,7 +34,11 @@ import javax.swing.Timer;
  *
  * Keyboard controls: WASD or arrow keys pan, I / O zoom in / out,
  * Shift speeds up panning.
- */
+ *
+ * The panel is composed of a {@link JLayeredPane} that holds the canvas
+ * (rendered by {@link DisplaySystem}) on the default layer and the menu /
+ * "Menu" reopen button on the palette layer.
+ * */
 public class ViewPanel extends JPanel {
     private static final Color MENU_COLOR = new Color(0x3A3A3A);
     private static final Color FIELD_COLOR = new Color(0x4A4A4A);
@@ -52,8 +56,9 @@ public class ViewPanel extends JPanel {
     private final JLayeredPane layers;
     private final JPanel menu;
     private final JButton openButton = button("Menu");
-    private int returnWarehouseId = -1;
+    private int returnWarehouseId = -1; // Warehouse to return to when leaving truck view, or -1 if none.
 
+    // ---- Menu fields ----
     private JComboBox<String> addEntityCombo;
     private JPanel boxFields, truckFields;
     private JComboBox<Integer> addBoxWarehouse, addTruckWarehouse;
@@ -64,6 +69,13 @@ public class ViewPanel extends JPanel {
     private JTextField removeId;
     private JLabel statusLabel;
 
+    /**
+     * Constructs a new view panel bound to the given display system.
+     * Builds the menu, wires up the layered pane layout, and installs the
+     * canvas and overlay components.
+     *
+     * @param display the display system that renders the scene
+     */
     public ViewPanel(DisplaySystem display) {
         this.display = display;
         this.menu = buildMenu();
@@ -161,6 +173,13 @@ public class ViewPanel extends JPanel {
         return p;
     }
 
+    /**
+     * Builds the full overlay menu containing Add / Move / Remove / Place
+     * sections and a status label. Also initializes the input fields used
+     * by the submit handlers.
+     *
+     * @return the constructed menu panel
+     */
     private JPanel buildMenu() {
         addEntityCombo = flat(new JComboBox<>(new String[]{"Box", "Truck"}));
         addBoxWarehouse = flat(new JComboBox<>());
@@ -259,6 +278,10 @@ public class ViewPanel extends JPanel {
         statusLabel.setText(error == null ? success : error);
     }
 
+    /**
+     * Handles the "Add" button: validates the form, creates the entity in
+     * the model via {@link ReceivingSystem}, and reports the result.
+     */
     private void submitAdd() {
         if ("Truck".equals(addEntityCombo.getSelectedItem())) {
             Integer wId = (Integer) addTruckWarehouse.getSelectedItem();
@@ -302,6 +325,10 @@ public class ViewPanel extends JPanel {
         }
     }
 
+    /**
+     * Handles the "Move" button: moves a box to either a warehouse or a
+     * truck depending on the selected destination type.
+     */
     private void submitMoveBox() {
         String boxId = moveBoxId.getText().trim(), destId = moveDestId.getText().trim();
         if (boxId.isEmpty() || destId.isEmpty()) {
@@ -326,6 +353,9 @@ public class ViewPanel extends JPanel {
         }
     }
 
+    /**
+     * Handles the "Remove" button: removes a box or truck by ID.
+     */
     private void submitRemove() {
         String id = removeId.getText().trim();
         if (id.isEmpty()) {
@@ -341,12 +371,26 @@ public class ViewPanel extends JPanel {
         }
     }
 
+    /**
+     * Handles the "Place Boxes" button: runs the placement algorithm and
+     * reports how many boxes could not be placed.
+     */
     private void submitPlace() {
         display.getPlacement().placeBoxes();
         report(null, "Placed. " + display.getPlacement().getUnplaceableCount() + " box(es) unplaceable.");
         display.refresh();
     }
 
+    /**
+     * Handles a mouse click on the canvas: switches mode based on what was
+     * clicked. Clicking a truck enters truck view; clicking a warehouse
+     * enters warehouse view; clicking empty space returns to summary.
+     * A single "return warehouse" is remembered so that leaving a truck
+     * view returns the user where they came from.
+     *
+     * @param x the click x coordinate in panel pixels
+     * @param y the click y coordinate in panel pixels
+     */
     private void handleClick(int x, int y) {
         Warehouse clicked = display.containerAt(x, y);
         DisplaySystem.Mode mode = display.getMode();

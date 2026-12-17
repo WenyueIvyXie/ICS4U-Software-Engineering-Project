@@ -124,6 +124,6 @@ public class PlacementSystem {
         return (t.getMaxWeight() - t.getTotalWeight()) / remainingSpace;
     }
     private double getBoxDensity(Box b) {
-        return ((double) b.getWeight()) / ((b.getLength())*(b.getWidth()));
+        return b.getWeight() / ((b.getLength())*(b.getWidth()));
     }
 }
