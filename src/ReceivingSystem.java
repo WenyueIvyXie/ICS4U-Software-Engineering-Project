@@ -12,13 +12,13 @@ import java.util.List;
  */
 public class ReceivingSystem {
     private final ArrayList<Warehouse> warehouses = new ArrayList<>();
-    private final HashMap<Character, BoxType> types = new HashMap<>();
+    private final HashMap<String, BoxType> types = new HashMap<>();
 
 
     public void loadTypes(File file) throws IOException {
         for (String[] f : readRecords(file)) {
             //id, length, width, height
-            throwIfInvalid(inputType(f[0].charAt(0), Integer.parseInt(f[1]), Integer.parseInt(f[2]),
+            throwIfInvalid(inputType(f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]),
                     Integer.parseInt(f[3])), f);
         }
     }
@@ -44,10 +44,10 @@ public class ReceivingSystem {
                         Integer.parseInt(f[5]), Integer.parseInt(f[6]));
             } else if (f[0].equals("BOX")) {
                 //boxID, type, boxWeight, warehouseID
-                error = inputBox(f[1], f[2].charAt(0), Integer.parseInt(f[3]), Integer.parseInt(f[4]));
+                error = inputBox(f[1], f[2], Integer.parseInt(f[3]), Integer.parseInt(f[4]));
             } else if (f[0].equals("LOAD")) {
                 //boxID, type, boxWeight, truckID, x, y
-                error = inputLoadedBox(f[1], f[2].charAt(0), Integer.parseInt(f[3]), f[4],
+                error = inputLoadedBox(f[1], f[2], Integer.parseInt(f[3]), f[4],
                         Integer.parseInt(f[5]), Integer.parseInt(f[6]));
             }
             throwIfInvalid(error, f);
@@ -83,14 +83,15 @@ public class ReceivingSystem {
     /**
      * Creates a new BoxType using the specified dimensions and identifier, then stores it in the system's collection of box types.
      *
-     * @param typeId     the single-character identifier of the box type
+     * @param typeId     the identifier of the box type
      * @param typeLength the length of the box type
      * @param typeWidth  the width of the box type
      * @param typeHeight the height of the box type
      * @return null if the type was created, otherwise the reason it was rejected
      */
-    public String inputType(char typeId, int typeLength, int typeWidth, int typeHeight) {
-        if (Character.isWhitespace(typeId) || typeLength <= 0 || typeWidth <= 0 || typeHeight <= 0) {
+    public String inputType(String typeId, int typeLength, int typeWidth, int typeHeight) {
+        typeId = typeId == null ? "" : typeId.trim();
+        if (typeId.isEmpty() || typeLength <= 0 || typeWidth <= 0 || typeHeight <= 0) {
             return "Invalid box type ID or dimensions.";
         }
         if (types.containsKey(typeId)) {
@@ -129,7 +130,7 @@ public class ReceivingSystem {
      * @param warehouseID the ID of the destination warehouse
      * @return null if the box was successfully stored, otherwise the reason it was rejected
      */
-    public String inputBox(String boxID, char typeId, int boxWeight, int warehouseID) {
+    public String inputBox(String boxID, String typeId, int boxWeight, int warehouseID) {
         boxID = boxID.trim();
         if (boxID.isEmpty() || boxWeight <= 0) {
             return "Invalid ID or weight: " + boxID;
@@ -166,7 +167,7 @@ public class ReceivingSystem {
      * @param y         y position on the truck floor
      * @return {@code null} on success, otherwise the rejection reason
      */
-    public String inputLoadedBox(String boxID, char typeId, int boxWeight, String truckID, int x, int y) {
+    public String inputLoadedBox(String boxID, String typeId, int boxWeight, String truckID, int x, int y) {
         boxID = boxID.trim();
         if (boxID.isEmpty() || boxWeight <= 0) {
             return "Invalid ID or weight: " + boxID;
@@ -225,7 +226,7 @@ public class ReceivingSystem {
         return this.warehouses;
     }
 
-    public HashMap<Character, BoxType> getTypes() {
+    public HashMap<String, BoxType> getTypes() {
         return this.types;
     }
 

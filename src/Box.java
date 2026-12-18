@@ -23,7 +23,7 @@ public class Box {
     }
 
     public String getId() { return id; }
-    public char getTypeId() { return type.id(); }
+    public String getTypeId() { return type.id(); }
     public int getLength() { return type.length(); }
     public int getWidth() { return type.width(); }
     public int getHeight() { return type.height(); }

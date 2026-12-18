@@ -59,7 +59,7 @@ public class DisplaySystem {
     private final ReceivingSystem receiving;
     private final PlacementSystem placement;
     private final ArrayList<Warehouse> warehouses;
-    private final Map<Character, Color> boxColors = new HashMap<>();
+    private final Map<String, Color> boxColors = new HashMap<>();
     private final List<Hit> hits = new ArrayList<>();
     private Warehouse selectedWarehouse;
     private Truck selectedTruck;
@@ -111,10 +111,10 @@ public class DisplaySystem {
      *
      * @param types the box types to assign colours to
      */
-    private void rebuildBoxColors(Map<Character, BoxType> types) {
+    private void rebuildBoxColors(Map<String, BoxType> types) {
         boxColors.clear();
         int i = 0;
-        for (char typeId : types.keySet().stream().sorted().toList()) {
+        for (String typeId : types.keySet().stream().sorted().toList()) {
             Color c = i < BOX_PALETTE.length
                     ? BOX_PALETTE[i]
                     : Color.getHSBColor(((i - BOX_PALETTE.length) * 0.15f) % 1f, 0.7f, 0.9f);
@@ -382,7 +382,7 @@ public class DisplaySystem {
         Font oldFont = g2.getFont();
         g2.setFont(oldFont.deriveFont(Font.BOLD, fontSize));
         FontMetrics m = g2.getFontMetrics();
-        String label = String.valueOf(box.getTypeId());
+        String label = box.getTypeId();
         g2.drawString(label,
                 (float) (bounds.getCenterX() - m.stringWidth(label) / 2.0),
                 (float) (bounds.getCenterY() + (m.getAscent() - m.getDescent()) / 2.0));

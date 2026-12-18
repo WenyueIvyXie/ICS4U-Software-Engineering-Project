@@ -331,7 +331,7 @@ public class ViewPanel extends JPanel {
             return;
         }
         try {
-            String err = display.getReceiving().inputBox(id, tId.charAt(0), Integer.parseInt(wt), wId);
+            String err = display.getReceiving().inputBox(id, tId, Integer.parseInt(wt), wId);
             report(err, "Box added.");
             if (err == null) {
                 addBoxId.setText(""); addBoxWeight.setText("");
