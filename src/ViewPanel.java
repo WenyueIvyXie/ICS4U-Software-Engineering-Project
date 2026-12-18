@@ -63,7 +63,7 @@ public class ViewPanel extends JPanel {
     private JComboBox<String> addEntityCombo;
     private JPanel boxFields, truckFields;
     private JComboBox<Integer> addBoxWarehouse, addTruckWarehouse;
-    private JComboBox<Character> addBoxType;
+    private JComboBox<String> addBoxType;
     private JTextField addBoxId, addBoxWeight, addTruckId, addTruckLength, addTruckWidth, addTruckHeight, addTruckMaxWeight;
     private JTextField moveBoxId, moveDestId;
     private JComboBox<String> moveDestType, removeEntityCombo;
@@ -116,7 +116,8 @@ public class ViewPanel extends JPanel {
     /** Refreshes the box type dropdown with the current box type list. */
     public void refreshBoxTypeCombo() {
         addBoxType.removeAllItems();
-        display.getReceiving().getTypes().keySet().stream().sorted().forEach(addBoxType::addItem);
+        display.getReceiving().getTypes().keySet().stream().sorted()
+                .map(String::valueOf).forEach(addBoxType::addItem);
     }
 
     /**
@@ -162,7 +163,7 @@ public class ViewPanel extends JPanel {
         l.setPreferredSize(new Dimension(68, 19));
         JPanel p = new JPanel(new BorderLayout(3, 0));
         p.setOpaque(false);
-        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
+        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
         p.setAlignmentX(Component.LEFT_ALIGNMENT);
         p.add(l, BorderLayout.WEST);
         p.add(field, BorderLayout.CENTER);
@@ -310,7 +311,7 @@ public class ViewPanel extends JPanel {
             }
             try {
                 String err = display.getReceiving().inputTruck(
-                        id, wId, Integer.parseInt(l), Integer.parseInt(w), Integer.parseInt(h), Double.parseDouble(wt));
+                        id, wId, Integer.parseInt(l), Integer.parseInt(w), Integer.parseInt(h), Integer.parseInt(wt));
                 report(err, "Truck added.");
                 if (err == null) {
                     addTruckId.setText(""); addTruckLength.setText(""); addTruckWidth.setText("");
@@ -318,26 +319,26 @@ public class ViewPanel extends JPanel {
                     display.refresh();
                 }
             } catch (NumberFormatException e) {
-                report("Invalid truck numbers.", null);
+                report("Truck dimensions and maximum weight must be integers.", null);
             }
             return;
         }
         Integer wId = (Integer) addBoxWarehouse.getSelectedItem();
-        Character tId = (Character) addBoxType.getSelectedItem();
+        String tId = (String) addBoxType.getSelectedItem();
         String id = addBoxId.getText().trim(), wt = addBoxWeight.getText().trim();
         if (wId == null || tId == null || id.isEmpty() || wt.isEmpty()) {
             report("Fill in all fields.", null);
             return;
         }
         try {
-            String err = display.getReceiving().inputBox(id, tId, Double.parseDouble(wt), wId);
+            String err = display.getReceiving().inputBox(id, tId.charAt(0), Integer.parseInt(wt), wId);
             report(err, "Box added.");
             if (err == null) {
                 addBoxId.setText(""); addBoxWeight.setText("");
                 display.refresh();
             }
         } catch (NumberFormatException e) {
-            report("Weight must be a number.", null);
+            report("Weight must be an integer.", null);
         }
     }
 

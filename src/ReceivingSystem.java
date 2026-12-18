@@ -41,13 +41,13 @@ public class ReceivingSystem {
             } else if (f[0].equals("TRUCK")) {
                 //truckID, warehouseID, length, width, height, maxWeight
                 error = inputTruck(f[1], Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]),
-                        Integer.parseInt(f[5]), Double.parseDouble(f[6]));
+                        Integer.parseInt(f[5]), Integer.parseInt(f[6]));
             } else if (f[0].equals("BOX")) {
                 //boxID, type, boxWeight, warehouseID
-                error = inputBox(f[1], f[2].charAt(0), Double.parseDouble(f[3]), Integer.parseInt(f[4]));
+                error = inputBox(f[1], f[2].charAt(0), Integer.parseInt(f[3]), Integer.parseInt(f[4]));
             } else if (f[0].equals("LOAD")) {
                 //boxID, type, boxWeight, truckID, x, y
-                error = inputLoadedBox(f[1], f[2].charAt(0), Double.parseDouble(f[3]), f[4],
+                error = inputLoadedBox(f[1], f[2].charAt(0), Integer.parseInt(f[3]), f[4],
                         Integer.parseInt(f[5]), Integer.parseInt(f[6]));
             }
             throwIfInvalid(error, f);
@@ -129,7 +129,7 @@ public class ReceivingSystem {
      * @param warehouseID the ID of the destination warehouse
      * @return null if the box was successfully stored, otherwise the reason it was rejected
      */
-    public String inputBox(String boxID, char typeId, double boxWeight, int warehouseID) {
+    public String inputBox(String boxID, char typeId, int boxWeight, int warehouseID) {
         boxID = boxID.trim();
         if (boxID.isEmpty() || boxWeight <= 0) {
             return "Invalid ID or weight: " + boxID;
@@ -166,7 +166,7 @@ public class ReceivingSystem {
      * @param y         y position on the truck floor
      * @return {@code null} on success, otherwise the rejection reason
      */
-    public String inputLoadedBox(String boxID, char typeId, double boxWeight, String truckID, int x, int y) {
+    public String inputLoadedBox(String boxID, char typeId, int boxWeight, String truckID, int x, int y) {
         boxID = boxID.trim();
         if (boxID.isEmpty() || boxWeight <= 0) {
             return "Invalid ID or weight: " + boxID;
@@ -204,7 +204,7 @@ public class ReceivingSystem {
      * @return null if the truck was successfully created, otherwise the reason it was rejected
      */
     public String inputTruck(String truckID, int warehouseID, int truckLength, int truckWidth, int truckHeight,
-                             double maxWeight) {
+                             int maxWeight) {
         truckID = truckID.trim();
         if (truckID.isEmpty() || truckLength <= 0 || truckWidth <= 0
                 || truckHeight <= 0 || maxWeight <= 0) {

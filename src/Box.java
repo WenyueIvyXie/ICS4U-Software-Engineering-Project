@@ -6,12 +6,12 @@
 public class Box {
     private final BoxType type;
     private final String id;
-    private final double weight;
+    private final int weight;
     private int x;
     private int y;
     private boolean shippable = true;
 
-    public Box(BoxType type, String id, double weight) {
+    public Box(BoxType type, String id, int weight) {
         this.type = type;
         this.id = id;
         this.weight = weight;
@@ -27,7 +27,7 @@ public class Box {
     public int getLength() { return type.length(); }
     public int getWidth() { return type.width(); }
     public int getHeight() { return type.height(); }
-    public double getWeight() { return weight; }
+    public int getWeight() { return weight; }
     public int getX() { return x; }
     public int getY() { return y; }
     public boolean getShippable() { return shippable; }
