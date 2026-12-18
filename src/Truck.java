@@ -13,13 +13,13 @@ import java.util.ArrayList;
 public class Truck{
     private final String id;
     private final int height;
-    private final double maxWeight;
-    private double totalWeight;
+    private final int maxWeight;
+    private int totalWeight;
     private final int length;
     private final int width;
     private ArrayList<Box> boxes = new ArrayList<>();
 
-    public Truck(String id, int length, int width, int height, double maxWeight) {
+    public Truck(String id, int length, int width, int height, int maxWeight) {
         this.id = id;
         this.length = length;
         this.width = width;
@@ -101,11 +101,11 @@ public class Truck{
 
     public String getTruckId() { return id; }
     public int getHeight() { return height; }
-    public double getMaxWeight() { return maxWeight; }
+    public int getMaxWeight() { return maxWeight; }
     public ArrayList<Box> getBoxes(){return this.boxes;}
     public int getLength(){return this.length;}
     public int getWidth(){return this.width;}
-    public double getTotalWeight() {return this.totalWeight;}
+    public int getTotalWeight() {return this.totalWeight;}
 
     /**
      * Adds a box at a specific position. On success the box's position is

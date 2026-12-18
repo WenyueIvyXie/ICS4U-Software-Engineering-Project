@@ -5,7 +5,6 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.awt.geom.Rectangle2D;
-import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -57,8 +56,6 @@ public class DisplaySystem {
         new Color(0xE8575A), new Color(0xF5C842), new Color(0x5CBF6E), new Color(0x4A90E2),
         new Color(0xF39A3D), new Color(0x9B6BD6), new Color(0x3CBFB4), new Color(0xEC7FB3)
     };
-    private static final DecimalFormat NUMBER = new DecimalFormat("0.##");
-
     private final ReceivingSystem receiving;
     private final PlacementSystem placement;
     private final ArrayList<Warehouse> warehouses;
@@ -192,15 +189,15 @@ public class DisplaySystem {
         if (hit == null) return List.of();
         if (hit.item() instanceof Box b) {
             return List.of("Box ID: " + b.getId(), "Type: " + b.getTypeId(),
-                    "Weight: " + NUMBER.format(b.getWeight()),
+                    "Weight: " + b.getWeight(),
                     "Length: " + b.getLength() + "  Width: " + b.getWidth() + "  Height: " + b.getHeight(),
                     "Position: " + b.getX() + ", " + b.getY());
         }
         if (hit.item() instanceof Truck t) {
             return List.of("Truck ID: " + t.getTruckId(),
                     "Length: " + t.getLength() + "  Width: " + t.getWidth() + "  Height: " + t.getHeight(),
-                    "Max weight: " + NUMBER.format(t.getMaxWeight()),
-                    "Current weight: " + NUMBER.format(t.getTotalWeight()),
+                    "Max weight: " + t.getMaxWeight(),
+                    "Current weight: " + t.getTotalWeight(),
                     "Boxes: " + t.getBoxes().size());
         }
         Warehouse w = (Warehouse) hit.item();
