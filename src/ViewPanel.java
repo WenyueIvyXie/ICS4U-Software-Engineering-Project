@@ -354,13 +354,13 @@ public class ViewPanel extends JPanel {
         String err;
         if ("Warehouse".equals(moveDestType.getSelectedItem())) {
             try {
-                err = display.getPlacement().moveBoxToWarehouse(boxId, Integer.parseInt(destId));
+                err = display.getPlacement().placeBox(boxId, Integer.parseInt(destId), null);
             } catch (NumberFormatException e) {
                 report("Warehouse ID must be a number.", null);
                 return;
             }
         } else {
-            err = display.getPlacement().moveBoxToTruck(boxId, destId);
+            err = display.getPlacement().placeBox(boxId, 0, destId);
         }
         report(err, "Box moved.");
         if (err == null) {

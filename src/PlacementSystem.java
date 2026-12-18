@@ -103,18 +103,33 @@ public class PlacementSystem {
         return unplaceable.size();
     }
 
-    public String moveBoxToWarehouse(String boxId, int warehouseId) {
-        Warehouse dest = receiving.getWarehouse(warehouseId);
+    /**
+     * Moves a box to the given destination, which may be either a warehouse
+     * or a truck. Exactly one of {@code destWarehouse} / {@code destTruck}
+     * must be non-null; the other must be null.
+     *
+     * <p>On success, the box is removed from its current container and added
+     * to the destination. If the destination rejects the box, the box's
+     * original position is restored and an error message is returned.</p>
+     *
+     * @param boxId         id of the box to move
+     * @param warehouseId destination warehouse id, or {@code 0} if moving to a truck
+     * @param truckId     destination truck id, or {@code null} if moving to a warehouse
+     * @return {@code null} on success, otherwise a human-readable error message
+     */
+    public String placeBox(String boxId, int warehouseId, String truckId) {
+        Warehouse destWarehouse = receiving.getWarehouse(warehouseId);
+        Truck destTruck = receiving.findTruck(truckId);
 
-        if (dest == null) {
-            return "Warehouse " + warehouseId + " not found.";
+        if (destWarehouse == null && destTruck == null) {
+            return "Destination not specified.";
+        }
+        if (destWarehouse != null && destTruck != null) {
+            return "Specify exactly one destination.";
         }
 
-        Warehouse srcWarehouse =
-                receiving.findBoxWarehouse(boxId);
-
-        Truck srcTruck =
-                receiving.findBoxTruck(boxId);
+        Warehouse srcWarehouse = receiving.findBoxWarehouse(boxId);
+        Truck srcTruck = receiving.findBoxTruck(boxId);
 
         if (srcWarehouse == null && srcTruck == null) {
             return "Box " + boxId + " not found.";
@@ -134,63 +149,21 @@ public class PlacementSystem {
             srcTruck.removeBox(box);
         }
 
-        // Try adding to the destination warehouse.
-        if (!dest.addBox(box)) {
+        // Try adding to the destination.
+        boolean success = destWarehouse != null
+                ? destWarehouse.addBox(box)
+                : destTruck.addBox(box);
 
+        if (!success) {
             // Restore original position if movement fails.
             if (srcWarehouse != null) {
                 srcWarehouse.addBox(box, oldX, oldY);
             } else {
                 srcTruck.addBox(box, oldX, oldY);
             }
-
-            return "No room in the destination.";
-        }
-
-        return null;    }
-
-    public String moveBoxToTruck(String boxId, String truckId) {
-        Truck dest = receiving.findTruck(truckId);
-
-        if (dest == null) {
-            return "Truck " + truckId + " not found.";
-        }
-
-        Warehouse srcWarehouse =
-                receiving.findBoxWarehouse(boxId);
-
-        Truck srcTruck =
-                receiving.findBoxTruck(boxId);
-
-        if (srcWarehouse == null && srcTruck == null) {
-            return "Box " + boxId + " not found.";
-        }
-
-        Box box = srcWarehouse != null
-                ? srcWarehouse.findBox(boxId)
-                : srcTruck.findBox(boxId);
-
-        int oldX = box.getX();
-        int oldY = box.getY();
-
-        // Remove from the original container.
-        if (srcWarehouse != null) {
-            srcWarehouse.removeBox(box);
-        } else {
-            srcTruck.removeBox(box);
-        }
-
-        // Try adding to the destination truck.
-        if (!dest.addBox(box)) {
-
-            // Restore original position if movement fails.
-            if (srcWarehouse != null) {
-                srcWarehouse.addBox(box, oldX, oldY);
-            } else {
-                srcTruck.addBox(box, oldX, oldY);
-            }
-
-            return "Box does not fit in the destination truck.";
+            return destWarehouse != null
+                    ? "No room in the destination."
+                    : "Box does not fit in the destination truck.";
         }
 
         return null;
@@ -218,3 +191,7 @@ public class PlacementSystem {
         return b.getWeight() / ((b.getLength())*(b.getWidth()));
     }
 }
+
+
+
+
