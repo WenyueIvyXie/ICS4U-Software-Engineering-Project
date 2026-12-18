@@ -10,10 +10,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 
 public class PlacementSystem {
-    private ArrayList<Warehouse> warehouses;
-    private HashMap<Box, Truck> forcedBoxes;
-    private HashSet<Box> unplaceable;
-    private ReceivingSystem receiving;
+    private final ArrayList<Warehouse> warehouses;
+    private final HashMap<Box, Truck> forcedBoxes;
+    private final HashSet<Box> unplaceable;
+    private final ReceivingSystem receiving;
 
     public PlacementSystem(ReceivingSystem receiving) {
         this.receiving = receiving;
@@ -24,13 +24,21 @@ public class PlacementSystem {
 
     public void placeBoxes() {
         unplaceable.clear();
+        // Snapshot forced boxes sorted by footprint so the biggest ones go
+        // first into their forced trucks.
         ArrayList<Box> forcedList = new ArrayList<>(forcedBoxes.keySet());
         forcedList.sort((b1, b2) -> Integer.compare(b2.getWidth()*b2.getLength(), b1.getWidth()*b1.getLength()));
         for (Warehouse warehouse : warehouses) {
-            //First check what boxes must be placed in certain trucks
+            //Phase 1: forced boxes
             for (Box b : forcedList) {
                 if (warehouse.getBoxes().contains(b)) {
                     Truck forcedTruck = forcedBoxes.get(b);
+
+                    //The forced truck must actually be assigned to this warehouse
+                    if (!warehouse.getTrucks().contains(forcedTruck)){
+                        unplaceable.add(b);
+                        continue;
+                    }
                     if (forcedTruck.canFit(b)) {
                         placeBox(warehouse, forcedTruck, b);
                     }
@@ -39,12 +47,12 @@ public class PlacementSystem {
                     }
                 }
             }
-            //now place other boxes in a greedy algorithm
+            //Phase 2: greedy placement of the remaining boxes.
             ArrayList<Box> toAdd = new ArrayList<>(warehouse.getBoxes());
             //Sort by biggest floor area taken up first; place biggest boxes first
             toAdd.sort((b1, b2) -> Integer.compare(b2.getWidth()*b2.getLength(), b1.getWidth()*b1.getLength()));
             for (Box b : toAdd) {
-                //dont consider unshippable boxes
+                //don't consider unshippable boxes
                 if (!b.getShippable()) {
                     unplaceable.add(b);
                     continue;
@@ -96,30 +104,113 @@ public class PlacementSystem {
     }
 
     public String moveBoxToWarehouse(String boxId, int warehouseId) {
-        return move(boxId, receiving.getWarehouse(warehouseId), "Warehouse " + warehouseId + " not found.");
-    }
+        Warehouse dest = receiving.getWarehouse(warehouseId);
 
-    public String moveBoxToTruck(String boxId, String truckId) {
-        return move(boxId, receiving.findTruck(truckId), "Truck " + truckId + " not found.");
-    }
+        if (dest == null) {
+            return "Warehouse " + warehouseId + " not found.";
+        }
 
-    private String move(String boxId, Warehouse dest, String missingMsg) {
-        Warehouse src = receiving.findBoxOwner(boxId);
-        if (src == null) return "Box " + boxId + " not found.";
-        if (dest == null) return missingMsg;
-        Box box = src.findBox(boxId);
-        src.removeBox(box);
+        Warehouse srcWarehouse =
+                receiving.findBoxWarehouse(boxId);
+
+        Truck srcTruck =
+                receiving.findBoxTruck(boxId);
+
+        if (srcWarehouse == null && srcTruck == null) {
+            return "Box " + boxId + " not found.";
+        }
+
+        Box box = srcWarehouse != null
+                ? srcWarehouse.findBox(boxId)
+                : srcTruck.findBox(boxId);
+
+        int oldX = box.getX();
+        int oldY = box.getY();
+
+        // Remove from the original container.
+        if (srcWarehouse != null) {
+            srcWarehouse.removeBox(box);
+        } else {
+            srcTruck.removeBox(box);
+        }
+
+        // Try adding to the destination warehouse.
         if (!dest.addBox(box)) {
-            src.addBox(box, box.getX(), box.getY());
+
+            // Restore original position if movement fails.
+            if (srcWarehouse != null) {
+                srcWarehouse.addBox(box, oldX, oldY);
+            } else {
+                srcTruck.addBox(box, oldX, oldY);
+            }
+
             return "No room in the destination.";
         }
+
+        return null;    }
+
+    public String moveBoxToTruck(String boxId, String truckId) {
+        Truck dest = receiving.findTruck(truckId);
+
+        if (dest == null) {
+            return "Truck " + truckId + " not found.";
+        }
+
+        Warehouse srcWarehouse =
+                receiving.findBoxWarehouse(boxId);
+
+        Truck srcTruck =
+                receiving.findBoxTruck(boxId);
+
+        if (srcWarehouse == null && srcTruck == null) {
+            return "Box " + boxId + " not found.";
+        }
+
+        Box box = srcWarehouse != null
+                ? srcWarehouse.findBox(boxId)
+                : srcTruck.findBox(boxId);
+
+        int oldX = box.getX();
+        int oldY = box.getY();
+
+        // Remove from the original container.
+        if (srcWarehouse != null) {
+            srcWarehouse.removeBox(box);
+        } else {
+            srcTruck.removeBox(box);
+        }
+
+        // Try adding to the destination truck.
+        if (!dest.addBox(box)) {
+
+            // Restore original position if movement fails.
+            if (srcWarehouse != null) {
+                srcWarehouse.addBox(box, oldX, oldY);
+            } else {
+                srcTruck.addBox(box, oldX, oldY);
+            }
+
+            return "Box does not fit in the destination truck.";
+        }
+
         return null;
     }
 
+    /*
+     * Remaining density of a truck: remaining weight capacity divided by
+     * remaining floor area. Returns 0 when the floor is completely full.
+     *
+     * @param t the truck
+     * @return remaining density, or 0 if the floor is full
+     */
     private double getTargetDensity(Truck t) {
         int remainingSpace = t.getWidth()*t.getLength();
         for (Box b : t.getBoxes()) {
             remainingSpace -= b.getLength()*b.getWidth();
+        }
+
+        if (remainingSpace <= 0){
+            return 0;
         }
         return (t.getMaxWeight() - t.getTotalWeight()) / remainingSpace;
     }

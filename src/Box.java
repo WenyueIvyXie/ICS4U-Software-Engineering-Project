@@ -22,8 +22,6 @@ public class Box {
         this.y = y;
     }
 
-    public void setShippable(boolean shippable) { this.shippable = shippable; }
-
     public String getId() { return id; }
     public char getTypeId() { return type.id(); }
     public int getLength() { return type.length(); }

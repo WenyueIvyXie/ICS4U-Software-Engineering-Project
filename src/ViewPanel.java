@@ -56,7 +56,8 @@ public class ViewPanel extends JPanel {
     private final JLayeredPane layers;
     private final JPanel menu;
     private final JButton openButton = button("Menu");
-    private int returnWarehouseId = -1; // Warehouse to return to when leaving truck view, or -1 if none.
+    int returnWarehouseId = -1; // Warehouse to return to when leaving truck view, or -1 if none.
+
 
     // ---- Menu fields ----
     private JComboBox<String> addEntityCombo;
@@ -118,6 +119,13 @@ public class ViewPanel extends JPanel {
         display.getReceiving().getTypes().keySet().stream().sorted().forEach(addBoxType::addItem);
     }
 
+    /**
+     * Applies the flat dark theme to a Swing component and returns it.
+     *
+     * @param c   component to style
+     * @param <T> component type
+     * @return the same component, styled
+     */
     private static <T extends JComponent> T flat(T c) {
         c.setBackground(FIELD_COLOR);
         c.setForeground(TEXT_COLOR);
@@ -273,6 +281,14 @@ public class ViewPanel extends JPanel {
         openButton.setVisible(!open);
     }
 
+    /**
+     * Updates the status label with an error or success message. If
+     * {@code error} is non-null it is displayed in red; otherwise
+     * {@code success} is displayed in green.
+     *
+     * @param error the error message, or {@code null} on success
+     * @param success the success message
+     */
     private void report(String error, String success) {
         statusLabel.setForeground(error == null ? SUCCESS_COLOR : ERROR_COLOR);
         statusLabel.setText(error == null ? success : error);
@@ -392,9 +408,10 @@ public class ViewPanel extends JPanel {
      * @param y the click y coordinate in panel pixels
      */
     private void handleClick(int x, int y) {
-        Warehouse clicked = display.containerAt(x, y);
+        Object clicked = display.containerAt(x, y);
         DisplaySystem.Mode mode = display.getMode();
         if (clicked != null || mode != DisplaySystem.Mode.SUMMARY) canvas.resetView();
+
         if (mode == DisplaySystem.Mode.TRUCK) {
             if (returnWarehouseId >= 0) display.displayWarehouse(returnWarehouseId);
             else display.displaySummary();
@@ -411,6 +428,12 @@ public class ViewPanel extends JPanel {
         }
     }
 
+    /**
+     * The scene canvas. Handles pan/zoom input, drives a 15 ms animation
+     * timer to smoothly interpolate zoom and pan, and paints the scene via
+     * {@link DisplaySystem}. Also draws hover tooltips for the entity under
+     * the cursor.
+     */
     private final class CanvasPanel extends JPanel {
         private static final double VERTICAL_SPEED = 8, HORIZONTAL_SPEED = 12, FAST_MULTIPLIER = 60;
         private static final double SMOOTHING = 0.1, MIN_ZOOM = 0.1, MAX_ZOOM = 15;
@@ -428,6 +451,8 @@ public class ViewPanel extends JPanel {
                 public void keyPressed(KeyEvent e) {
                     shiftDown = e.isShiftDown();
                     if (pressedKeys.add(e.getKeyCode())) {
+                        // Single-press zoom-in/zoom-out steps (holding I/O still
+                        // zooms continuously in step()).
                         if (e.getKeyCode() == KeyEvent.VK_I) targetZoom = Math.min(MAX_ZOOM, targetZoom * 1.1);
                         else if (e.getKeyCode() == KeyEvent.VK_O) targetZoom = Math.max(MIN_ZOOM, targetZoom / 1.1);
                     }
@@ -478,12 +503,27 @@ public class ViewPanel extends JPanel {
             display.setZoom(1);
         }
 
+        /**
+         * Computes the signed axis contribution for a pair of primary and
+         * alternate key codes.
+         *
+         * @param pos key code for the positive direction
+         * @param altPos alternate key code for the positive direction
+         * @param neg key code for the negative direction
+         * @param altNeg alternate key code for the negative direction
+         * @return -1, 0, or +1 depending on which keys are pressed
+         */
         private int axis(int pos, int altPos, int neg, int altNeg) {
             boolean p = pressedKeys.contains(pos) || pressedKeys.contains(altPos);
             boolean n = pressedKeys.contains(neg) || pressedKeys.contains(altNeg);
             return (p ? 1 : 0) - (n ? 1 : 0);
         }
 
+        /**
+         * Timer tick handler: advances pan velocity, applies panning, and
+         * interpolates zoom toward its target. Scales the pan offset to keep
+         * the point under the cursor fixed while zooming.
+         */
         private void step() {
             double speed = shiftDown ? FAST_MULTIPLIER * zoom : 1;
             double vx = axis(KeyEvent.VK_LEFT, KeyEvent.VK_A, KeyEvent.VK_RIGHT, KeyEvent.VK_D) * HORIZONTAL_SPEED * speed;
@@ -508,6 +548,10 @@ public class ViewPanel extends JPanel {
             repaint();
         }
 
+        /**
+         * Paints the scene and, if the cursor is over an entity, the hover
+         * tooltip.
+         */
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
@@ -519,6 +563,13 @@ public class ViewPanel extends JPanel {
             g2.dispose();
         }
 
+        /**
+         * Draws a rectangular hover tooltip containing the given lines near
+         * the cursor, clamped so it stays inside the panel.
+         *
+         * @param g2 the graphics context
+         * @param lines the tooltip text lines
+         */
         private void drawHoverInfo(Graphics2D g2, List<String> lines) {
             if (lines.isEmpty()) return;
             g2.setFont(HOVER_FONT);

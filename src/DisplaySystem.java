@@ -20,7 +20,14 @@ import javax.swing.JFrame;
 public class DisplaySystem {
     public enum Mode { SUMMARY, WAREHOUSE, TRUCK }
 
-    private record Hit(Rectangle2D bounds, Object item, Warehouse owner) {}
+    /**
+     * A clickable screen-space region.
+     *
+     * @param bounds    the screen-space rectangle
+     * @param item      the innermost entity under the cursor (Box, Truck, or Warehouse)
+     * @param container the owning warehouse or truck, returned by {@link #containerAt}
+     */
+    private record Hit(Rectangle2D bounds, Object item, Object container) {}
     private record Placement(Truck truck, double x, double y) {}
     private record TruckLayout(List<Placement> placements, double width, double height) {}
 
@@ -54,6 +61,7 @@ public class DisplaySystem {
 
     private final ReceivingSystem receiving;
     private final PlacementSystem placement;
+    private final ArrayList<Warehouse> warehouses;
     private final Map<Character, Color> boxColors = new HashMap<>();
     private final List<Hit> hits = new ArrayList<>();
     private Warehouse selectedWarehouse;
@@ -72,12 +80,17 @@ public class DisplaySystem {
     public DisplaySystem(ReceivingSystem receiving, PlacementSystem placement) {
         this.receiving = receiving;
         this.placement = placement;
+        this.warehouses = receiving.getWarehouses();
         rebuildBoxColors(receiving.getTypes());
     }
 
     public ReceivingSystem getReceiving() { return receiving; }
     public PlacementSystem getPlacement() { return placement; }
 
+    /**
+     * Opens the main application window and starts displaying the scene.
+     * Requests focus so keyboard pan/zoom controls work immediately.
+     */
     public void start() {
         JFrame frame = new JFrame("Warehouse View");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -95,6 +108,12 @@ public class DisplaySystem {
         return viewPanel;
     }
 
+    /**
+     * Rebuilds the box-type-to-colour map. Types beyond the built-in palette
+     * are assigned generated HSB colours.
+     *
+     * @param types the box types to assign colours to
+     */
     private void rebuildBoxColors(Map<Character, BoxType> types) {
         boxColors.clear();
         int i = 0;
@@ -112,27 +131,46 @@ public class DisplaySystem {
 
     public void setZoom(double zoom) { this.zoom = zoom; }
 
+    /** Requests a repaint of the view panel, if present. */
     public void refresh() {
         if (viewPanel != null) viewPanel.repaint();
     }
 
+    /** Switches to summary mode (all warehouses). */
     public void displaySummary() {
         mode = Mode.SUMMARY;
         refresh();
     }
 
+    /**
+     * Switches to warehouse mode for the given warehouse.
+     *
+     * @param warehouseId the warehouse to view
+     */
     public void displayWarehouse(int warehouseId) {
         selectedWarehouse = receiving.getWarehouse(warehouseId);
         mode = Mode.WAREHOUSE;
         refresh();
     }
 
+    /**
+     * Switches to truck mode for the given truck.
+     *
+     * @param truckId the truck to view
+     */
     public void displayTruck(String truckId) {
         selectedTruck = receiving.findTruck(truckId);
         mode = Mode.TRUCK;
         refresh();
     }
 
+    /**
+     * Returns the topmost hit region containing the given screen-space point.
+     *
+     * @param x screen x
+     * @param y screen y
+     * @return the matching hit, or {@code null} if none
+     */
     private Hit topHit(int x, int y) {
         for (int i = hits.size() - 1; i >= 0; i--) {
             if (hits.get(i).bounds().contains(x, y)) return hits.get(i);
@@ -144,9 +182,9 @@ public class DisplaySystem {
      * @return the warehouse or truck whose clickable region contains (x, y),
      *         or {@code null} if the click was on empty space.
      */
-    public Warehouse containerAt(int x, int y) {
+    public Object containerAt(int x, int y) {
         Hit hit = topHit(x, y);
-        return hit == null ? null : hit.owner();
+        return hit == null ? null : hit.container();
     }
 
     public List<String> hoverLines(int x, int y) {
@@ -199,7 +237,6 @@ public class DisplaySystem {
      * trucks laid out beside it.
      */
     private void drawSummary(Graphics2D g2, int panelWidth, int panelHeight, double panX, double panY) {
-        List<Warehouse> warehouses = receiving.getWarehouses();
         List<TruckLayout> layouts = new ArrayList<>();
         double totalHeight = 0;
         double maxWhLen = 0;
@@ -221,6 +258,14 @@ public class DisplaySystem {
         }
     }
 
+    /**
+     * Splits a warehouse's trucks into rows that fit within the warehouse's
+     * length. Trucks are grouped greedily; a new row is started when the next
+     * truck would not fit on the current row.
+     *
+     * @param warehouse the warehouse whose trucks to arrange
+     * @return a list of rows, each row being a list of trucks
+     */
     private List<List<Truck>> splitIntoRows(Warehouse warehouse) {
         List<List<Truck>> rows = new ArrayList<>();
         double rowWidth = 0;
@@ -230,12 +275,21 @@ public class DisplaySystem {
                 rows.add(new ArrayList<>());
                 rowWidth = 0;
             }
-            rows.get(rows.size() - 1).add(truck);
+            rows.getLast().add(truck);
             rowWidth += footprint + TRUCK_GAP;
         }
         return rows;
     }
 
+    /**
+     * Lays out a warehouse's trucks in columns to the right of the warehouse
+     * body. Each column contains one or more rows of trucks; when a new column
+     * is needed (because a row would not fit vertically), it is placed to the
+     * right of the previous column.
+     *
+     * @param warehouse the warehouse whose trucks to lay out
+     * @return the layout (positions plus overall width and height)
+     */
     private TruckLayout layoutTrucks(Warehouse warehouse) {
         List<Placement> placements = new ArrayList<>();
         double colX = warehouse.getLength() + TRUCK_GAP;
@@ -292,7 +346,7 @@ public class DisplaySystem {
         hits.add(new Hit(bounds, warehouse, warehouse));
         g2.setColor(WAREHOUSE_COLOR);
         g2.fill(bounds);
-        drawBoxes(g2, warehouse, vp, originX, originY);
+        drawBoxes(g2, warehouse.getBoxes(), warehouse, vp, originX, originY);
         for (Placement p : layout.placements()) {
             drawTruck(g2, p.truck(), vp, originX + p.x(), originY + p.y());
         }
@@ -304,16 +358,16 @@ public class DisplaySystem {
         hits.add(new Hit(vp.rect(originX, originY, footprint, truck.getWidth()), truck, truck));
         g2.setColor(TRUCK_COLOR);
         g2.fill(vp.rect(originX, originY, truck.getLength(), truck.getWidth()));
-        drawBoxes(g2, truck, vp, originX, originY);
+        drawBoxes(g2, truck.getBoxes(), truck, vp, originX, originY);
         g2.setColor(Color.GRAY);
         g2.fill(vp.rect(originX + truck.getLength() + HEAD_OFFSET, originY, headLen, truck.getWidth()));
     }
 
-    private void drawBoxes(Graphics2D g2, Warehouse storage, Viewport vp, double originX, double originY) {
-        for (Box box : storage.getBoxes()) {
+    private void drawBoxes(Graphics2D g2, List<Box> boxes, Object container, Viewport vp, double originX, double originY) {
+        for (Box box : boxes) {
             Rectangle2D bounds = vp.rect(originX + box.getX(), originY + box.getY(),
                     box.getLength(), box.getWidth());
-            hits.add(new Hit(bounds, box, storage));
+            hits.add(new Hit(bounds, box, container));
             g2.setColor(boxColors.getOrDefault(box.getTypeId(), Color.LIGHT_GRAY));
             g2.fill(bounds);
             Stroke oldStroke = g2.getStroke();
